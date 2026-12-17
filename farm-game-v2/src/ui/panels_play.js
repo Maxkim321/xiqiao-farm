@@ -550,7 +550,7 @@ export function drawCasino(app, modal) {
     app.panel(14, y, 452, 214, { fill: '#eef3e4', border: '#a9c29a', radius: 12, line: 2.5, lift: 3, shadow: 'rgba(58,42,30,0.16)' });
     app.pixel('老周的规矩', 30, y + 24, { size: 18, color: '#2f5b3f', baseline: 'middle' });
     const rules = [
-      '· 只用游戏内金币，不涉及真实货币，不能提现、不能交易。',
+      '· 小赌怡情：只用游戏内金币，图个乐子，别上头。',
       '· 21 点：A=1或11，庄家 17+ 停牌，黑杰克 3:2，平局退注。',
       '· 骰宝：大/小/单/双 遇围骰通吃，命中率 48.6%，赔 1:1。',
       '· 押庄闲：庄赢抽水 5%，和局退注，押和 1 赔 8。',

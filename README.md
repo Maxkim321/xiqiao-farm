@@ -69,7 +69,7 @@
 </tr>
 <tr>
   <td align="center"><img src="docs/screenshots/13-fishing.png" width="100%" /><br/><sub><b>溪边钓鱼</b>：选饵 → 蓄力抛竿（近/中/远水）→ 辨口 → 收线</sub></td>
-  <td align="center"><img src="docs/screenshots/09-casino.png" width="100%" /><br/><sub><b>村口棋牌室</b>：21 点 / 骰宝 / 押庄闲（内测，仅游戏内金币）</sub></td>
+  <td align="center"><img src="docs/screenshots/09-casino.png" width="100%" /><br/><sub><b>村口棋牌室</b>：21 点 / 骰宝 / 押庄闲（休闲玩法，仅游戏内金币）</sub></td>
   <td align="center"><img src="docs/screenshots/11-sicbo.png" width="100%" /><br/><sub><b>骰宝</b>：押注 → 滚骰动画 → 高亮命中区 → 结算</sub></td>
 </tr>
 <tr>

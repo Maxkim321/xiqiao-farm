@@ -25,7 +25,7 @@ function fmt(n) {
 // ------------------------------ 引导 / 确认 ---------------------------------
 export function drawIntro(app, modal) {
   const s = app.state;
-  app.sheet(modal, { title: '回村第一天', sub: '溪桥村 · 内部体验版' }, (bodyY, bodyH) => {
+  app.sheet(modal, { title: '回村第一天', sub: '溪桥村 · 爷爷留下的田和鱼塘' }, (bodyY, bodyH) => {
     let y = bodyY + 10;
     const story = STORY[s.mode] || STORY.challenge;
     // 故事卡
@@ -639,7 +639,7 @@ export function drawCodex(app, modal) {
 export function drawSettings(app, modal) {
   const s = app.state;
   if (!s) return;
-  app.sheet(modal, { title: '设置', sub: '内部体验版' }, (bodyY) => {
+  app.sheet(modal, { title: '设置', sub: '声音、保护与存档' }, (bodyY) => {
     let y = bodyY + 12;
     const row = (title, desc, btnLabel, activeStyle, onToggle) => {
       app.panel(14, y, 452, 74, { fill: C.cream, border: C.borderSoft, radius: 14, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
@@ -697,7 +697,7 @@ export function drawSettings(app, modal) {
     app.panel(14, y, 452, 190, { fill: '#eef3e4', border: '#b8c9aa', radius: 14, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
     app.text('关于这个版本', 30, y + 24, { size: 14, weight: 800, color: '#3f6b4f', baseline: 'middle' });
     app.paragraph(
-      `溪桥小农庄 v${GAME.version}（内部体验版）。\n· 种田 + 鱼塘钓鱼 + 后山远征 + 银行周转 + 农机店 + 公路送货 + 村口棋牌室（21点/骰宝/押庄闲）。\n· 押注玩法仅使用游戏内金币，不涉及真实货币、不可提现；正式上架前会改为合规形式。\n· 存档保存于当前浏览器；清缓存/换设备会丢失。`,
+      `溪桥小农庄 v${GAME.version}。\n· 种田 + 鱼塘钓鱼 + 后山远征 + 银行周转 + 农机店 + 公路送货 + 村口棋牌室（21点/骰宝/押庄闲）。\n· 棋牌室是游戏内的休闲玩法，只用游戏内金币，图个开心。\n· 存档保存在当前浏览器；清缓存或换设备会丢失。`,
       30, y + 38, 416, { size: 11.5, weight: 500, color: '#4a5a48', lineHeight: 19 }
     );
     y += 200;

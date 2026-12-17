@@ -711,31 +711,31 @@ export class App extends Framework {
     drawSprite(ctx, 'crop_rice', 414, 248, { scale: 2.0 });
     this.pixel('溪桥小农庄', cx, 196, { size: 54, color: '#FFF4DC', align: 'center', baseline: 'middle', stroke: '#2B2318', strokeWidth: 12 });
     this.pixel('溪桥小农庄', cx, 196, { size: 54, color: '#F2B441', align: 'center', baseline: 'middle' });
-    this.pixel('回村承包 · 2.5D 重制版', cx, 256, { size: 20, color: '#FFF4DC', align: 'center', baseline: 'middle', stroke: 'rgba(43,35,24,0.8)', strokeWidth: 4 });
+    this.pixel(GAME.subtitle || '慢生活农场物语', cx, 256, { size: 20, color: '#FFF4DC', align: 'center', baseline: 'middle', stroke: 'rgba(43,35,24,0.8)', strokeWidth: 4 });
 
     const saved = this.saved;
     let y = 470;
     if (saved) {
       this.button({
         x: 78, y, w: 324, h: 68, label: `继续经营 · 第 ${saved.day} 天`, style: 'primary', size: 24,
-        sub: saved.mode === 'challenge' ? '回村承包 · 21 天还清 3000' : '悠闲模式', onClick: () => this.continueGame(),
+        sub: saved.mode === 'challenge' ? '承包挑战 · 21 天还清 3000' : '悠闲模式 · 慢慢种田', onClick: () => this.continueGame(),
       });
       y += 86;
-      this.button({ x: 78, y, w: 324, h: 52, label: '新的承包（21 天还清）', style: 'secondary', size: 19, onClick: () => this.requestNewGame('challenge') });
+      this.button({ x: 78, y, w: 324, h: 52, label: '新的承包挑战', style: 'secondary', size: 19, onClick: () => this.requestNewGame('challenge') });
       y += 64;
-      this.button({ x: 78, y, w: 324, h: 48, label: '悠闲模式（无债务）', style: 'secondary', size: 18, onClick: () => this.requestNewGame('cozy') });
+      this.button({ x: 78, y, w: 324, h: 48, label: '新的悠闲模式', style: 'secondary', size: 18, onClick: () => this.requestNewGame('cozy') });
     } else {
       this.button({
         x: 70, y, w: 340, h: 78, label: '回村承包', style: 'primary', size: 28,
-        sub: '21 天还清 3000 金币 · 走路种田 · 骑车送货', onClick: () => this.requestNewGame('challenge'),
+        sub: '接手爷爷的田和鱼塘 · 21 天还清 3000 金币', onClick: () => this.requestNewGame('challenge'),
       });
       y += 96;
       this.button({
         x: 70, y, w: 340, h: 64, label: '悠闲模式', style: 'secondary', size: 23,
-        sub: '无债务压力 · 慢慢种田', onClick: () => this.requestNewGame('cozy'),
+        sub: '没有欠款 · 按自己的节奏慢慢种', onClick: () => this.requestNewGame('cozy'),
       });
     }
-    this.text(`v${GAME.version} 内部体验版 · 押注仅使用游戏内金币，不涉及真实货币`, cx, H - 24, {
+    this.text(`v${GAME.version} · 慢慢种，慢慢生活`, cx, H - 24, {
       size: 13, weight: 500, color: 'rgba(255,244,220,0.85)', align: 'center', baseline: 'middle',
     });
   }

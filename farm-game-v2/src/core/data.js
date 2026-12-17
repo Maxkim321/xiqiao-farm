@@ -5,7 +5,7 @@
 
 export const GAME = {
   title: '溪桥小农庄',
-  subtitle: '回村承包 · 内部体验版',
+  subtitle: '慢生活农场物语',
   version: '2.1.0',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
