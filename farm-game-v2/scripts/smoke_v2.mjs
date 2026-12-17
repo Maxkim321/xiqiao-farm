@@ -1,0 +1,540 @@
+// v2.1 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
+// 用固定种子接管 Math.random，保证每次运行的断言数/结果完全一致
+import * as A from '../src/core/actions.js';
+import {
+  newGame, getNextUnpaidInstallment, getDueToday, getTotalDebt, isPaddyPlot,
+  generateDeliveriesFor, estateInfo, getActiveVehicle, deliveryCarry, migrateState,
+} from '../src/core/state.js';
+import {
+  CROPS, FISH, ITEMS, BAITS, RECIPES, GAME, BLACKJACK, VILLAGE_REP, solarTermForDay,
+  SICBO_BETS, BACCARAT_BETS, TOOLS, VEHICLES, ESTATE_TIERS, DESTINATIONS, DRIVE,
+} from '../src/core/data.js';
+import {
+  drawPlayingCard, bjHand, bjCardValue, playBaccaratRound, sicboWin,
+} from '../src/core/cards.js';
+import { mulberry32, hashString } from '../src/core/rng.js';
+
+Math.random = mulberry32(hashString('xiqiao-smoke-v2.1'));
+
+let passed = 0;
+let failed = 0;
+function assert(cond, msg) {
+  if (cond) passed += 1;
+  else { failed += 1; console.error('  ✗ FAIL:', msg); }
+}
+function section(name) { console.log('\n== ' + name + ' =='); }
+
+// ---------- 1. 新游戏 ----------
+section('新游戏');
+let s = newGame('challenge');
+assert(s.coins === 100 && s.level === 1, 'start coins/level');
+assert(s.plots.length === 6, '6 plots');
+assert(s.seeds.rice === 2, 'starts with rice seeds');
+assert(s.pond.baits.worm === 4 && s.pond.baits.corn === 1, 'starts with baits');
+assert(s.delivery.list.length === 2, '2 daily delivery offers');
+assert(Array.isArray(s.delivery.carry) && s.delivery.carry.length === 0, 'delivery carry is empty array');
+assert(s.delivery.list.every((o) => DESTINATIONS[o.dest] && o.dist === DESTINATIONS[o.dest].dist), 'delivery offers have destination + distance');
+assert(s.village.rep === 0, 'rep 0');
+assert(s.player && s.player.x === 400 && s.player.y === 368, 'player spawn');
+assert(isPaddyPlot(3) && isPaddyPlot(4) && isPaddyPlot(5) && !isPaddyPlot(0), 'paddy plots 3,4,5');
+assert(!isPaddyPlot(12) && !isPaddyPlot(19), 'new south-field plots are dry land');
+assert(getTotalDebt(s) === 3000, 'debt 3000');
+assert(solarTermForDay(1).name === '春分' && solarTermForDay(8).name === '谷雨' && solarTermForDay(15).name === '小满' && solarTermForDay(22).name === '春分', 'solar term cycle');
+assert(s.orders.length === 3, '3 orders');
+assert(s.tools.sprinkler === false && s.tools.harvester === false && s.tools.seeder === false && s.tools.greenhouse === false, 'tools default off');
+assert(s.vehicles.owned.length === 1 && s.vehicles.owned[0] === 'trike' && s.vehicles.active === 'trike', 'default trike');
+assert(s.estate.pts === 0 && s.estate.tier === 0, 'estate starts 0');
+assert(s.settings.bgm === true, 'bgm on by default');
+assert(s.casino.sicbo && s.casino.sicbo.total === 0 && s.casino.baccarat, 'new casino tables present');
+assert(estateInfo(s).tier.name === '小农户', 'estate tier name');
+
+// ---------- 2. 收获 + 节气/轮作加成 ----------
+section('收获/节气/轮作');
+let h = A.harvestPlot(s, 0);
+assert(h.ok && h.cropId === 'radish' && h.qty === 2, 'harvest ready radish');
+assert(h.bonusCoins === 2, 'solar term +15% bonus on radish (2*7*0.15=2)');
+assert(s.coins === 100 + 15 + 2, 'coins: first bonus + term bonus');
+assert(s.plots[0].lastFamily === 'root', 'plot0 lastFamily root');
+assert(s.estate.pts === 1, 'harvest adds 1 estate point');
+let p = A.plantCrop(s, 0, 'lettuce');
+assert(p.ok && p.rotationBonus === true, 'rotation bonus when family changes');
+s.plots[0].growth = CROPS.lettuce.days;
+s.plots[0].watered = false;
+const cBefore = s.coins;
+let h2 = A.harvestPlot(s, 0);
+assert(h2.ok && h2.qty === 3, 'harvest lettuce');
+assert(h2.bonuses.some((b) => b.startsWith('节气')), 'in-season lettuce bonus');
+assert(h2.bonuses.some((b) => b.startsWith('轮作')), 'rotation bonus applied');
+assert(s.coins === cBefore + h2.bonusCoins + h2.firstBonus, 'bonus coins added (incl. first discovery)');
+
+// ---------- 3. 稻鱼共生 & 水田限制 ----------
+section('稻鱼共生/水田限制');
+s = newGame('challenge');
+assert(!A.plantCrop(s, 3, 'radish').ok, 'paddy rejects radish');
+assert(!A.plantCrop(s, 4, 'lettuce').ok, 'paddy rejects lettuce');
+assert(!A.plantCrop(s, 0, 'rice').ok, 'dry plot rejects rice');
+assert(!A.plantCrop(s, 0, 'cloudrice').ok, 'dry plot rejects cloudrice');
+s.seeds.cloudrice = 1;
+assert(A.plantCrop(s, 5, 'cloudrice').ok, 'paddy accepts cloudrice');
+s.plots[5] = { id: 5, cropId: 'cloudrice', growth: 0, watered: false, lastFamily: null, lastCropId: null, rotationBonus: false };
+s.plots[5].cropId = null; s.plots[5].growth = 0;
+p = A.plantCrop(s, 3, 'rice');
+assert(p.ok && s.plots[3].cropId === 'rice', 'plant rice on paddy');
+assert(A.plantCrop(s, 4, 'rice').ok, 'paddy accepts rice too');
+s.pond.slots[0] = { fishId: 'carp', growth: 0 }; // carp 2 天
+const adv = A.advanceDay(s);
+assert(adv.ok && adv.paddyRice === true, 'paddy rice detected overnight');
+assert(s.plots[3].growth === 1, 'rice growth base 1 (not watered)');
+assert(s.plots[4].growth === 1, 'second rice growth base 1');
+assert(s.pond.slots[0].growth === 2, 'pond fish +1 extra day due to rice-fish symbiosis');
+s.plots[3].growth = CROPS.rice.days;
+const rh = A.harvestPlot(s, 3);
+assert(rh.ok && rh.cropId === 'rice' && rh.qty === 4 && rh.paddyRice === true, 'harvest paddy rice');
+assert(s.plots[3].lastCropId === 'rice' && s.plots[3].lastFamily === 'grain', 'harvest records lastCropId/family');
+
+// ---------- 4. 饵料 / 加工 ----------
+section('饵料/加工');
+s = newGame('challenge');
+s.barn = { radish: 4, wheat: 3, crucian: 2, carp: 1 };
+assert(A.canCraftBait(s, 'worm') && A.canCraftBait(s, 'corn') && A.canCraftBait(s, 'shrimp'), 'can craft all baits');
+let cb = A.craftBait(s, 'worm');
+assert(cb.ok && (s.pond.baits.worm === 5), 'craft worm bait (+1 from 4)');
+assert((s.barn.radish || 0) + (s.barn.wheat || 0) === 5, '2 crops consumed');
+cb = A.craftBait(s, 'corn');
+assert(cb.ok && s.pond.baits.corn === 2 && s.barn.wheat === 1, 'craft corn bait consumes 2 wheat');
+cb = A.craftBait(s, 'shrimp');
+assert(cb.ok && s.pond.baits.shrimp === 1, 'craft shrimp bait consumes 1 fish');
+s.barn = { wheat: 2, strawberry: 3, crucian: 2, rice: 3 };
+let cr = A.craftRecipe(s, 'flour');
+assert(cr.ok && s.barn.flour === 1 && !s.barn.wheat, 'craft flour');
+assert(s.estate.pts === 2, 'crafting adds 2 estate points');
+cr = A.craftRecipe(s, 'jam');
+assert(cr.ok && s.barn.jam === 1 && !s.barn.strawberry, 'craft jam');
+cr = A.craftRecipe(s, 'dried_fish');
+assert(cr.ok && s.barn.dried_fish === 1 && !s.barn.crucian, 'craft dried fish');
+cr = A.craftRecipe(s, 'rice_cake');
+assert(cr.ok && s.barn.rice_cake === 1 && !s.barn.rice, 'craft rice cake');
+assert(!A.craftRecipe(s, 'flour').ok, 'cannot craft without materials');
+
+// ---------- 5. 送货 / 村誉 / 驾驶结算 ----------
+section('送货/村誉/驾驶结算');
+s = newGame('challenge');
+const offer = s.delivery.list[0];
+s.barn[offer.itemId] = offer.qty;
+const c0 = s.coins;
+const ad = A.acceptDelivery(s, offer.id);
+assert(ad.ok && deliveryCarry(s).length === 1 && deliveryCarry(s)[0].id === offer.id, 'accept delivery');
+assert((s.barn[offer.itemId] || 0) === 0, 'delivery goods deducted');
+assert(!A.acceptDelivery(s, s.delivery.list[1].id).ok, 'trike cargo cap 1 blocks second order');
+const cd = A.completeDelivery(s);
+assert(cd.ok && s.coins === c0 + offer.coins, 'trike base delivery pays offer.coins');
+assert(s.village.rep === offer.rep, 'delivery adds rep');
+assert(deliveryCarry(s).length === 0, 'carry cleared');
+assert(s.delivery.list.find((o) => o.id === offer.id).done === true, 'offer marked done');
+// 多单：买小货车后能接两单，路线按目的地合并/排序
+s = newGame('challenge');
+s.coins = 5000; s.level = 8; s.xp = 4800; s.settings.safeMode = false;
+assert(A.buyVehicle(s, 'truck').ok, 'buy truck');
+assert(A.getDeliveryCargoCap(s) === 2, 'truck cargo cap 2');
+for (const o of s.delivery.list) s.barn[o.itemId] = (s.barn[o.itemId] || 0) + o.qty;
+assert(A.acceptDelivery(s, s.delivery.list[0].id).ok && A.acceptDelivery(s, s.delivery.list[1].id).ok, 'truck accepts 2 orders');
+const route = A.buildDriveRoute(s);
+assert(route.stops.length >= 1 && route.stops.length <= 2 && route.totalDist === Math.max(s.delivery.list[0].dist, s.delivery.list[1].dist), 'drive route merges/sorts stops to farthest dest');
+assert(route.stops[route.stops.length - 1].dist === route.totalDist, 'last stop is farthest');
+const crun = A.completeDeliveryRun(s, { condition: 0.82, timeRatio: 1, clean: false, hits: 2 });
+assert(crun.ok && crun.count === 2, 'completeDeliveryRun settles both orders');
+assert(crun.tipRate === Math.round((0.15 + DRIVE.speedTipMax) * 1000) / 1000, 'tip = truck 15% + full speed 15%');
+assert(crun.condMult === 0.65 + 0.35 * 0.82, 'condition multiplier 0.65+0.35*cond');
+assert(crun.orders.every((o) => o.coins === Math.round(o.base * crun.condMult * (1 + crun.tipRate))), 'per-order coins formula');
+assert(crun.coins === crun.orders.reduce((a, o) => a + o.coins, 0), 'total coins = sum');
+assert(A.buildDriveRoute(s).stops.length === 0, 'carry cleared after run');
+// 零货损 + 车辆小费
+s = newGame('challenge'); s.level = 8; s.xp = 4800; s.coins = 9000; s.settings.safeMode = false;
+A.buyVehicle(s, 'coldtruck');
+const o2 = s.delivery.list[0]; s.barn[o2.itemId] = o2.qty;
+A.acceptDelivery(s, o2.id);
+const cleanRun = A.completeDeliveryRun(s, { condition: 1, timeRatio: 0, clean: true });
+assert(cleanRun.tipRate === 0.30 + DRIVE.cleanTipRate, 'cold truck + clean tip rate = 40%');
+assert(cleanRun.rep === o2.rep + 1, 'clean run gives +1 rep per order');
+// 卸货退回
+s = newGame('challenge'); const o3 = s.delivery.list[0]; s.barn[o3.itemId] = o3.qty;
+A.acceptDelivery(s, o3.id);
+const un = A.unloadDelivery(s, o3.id);
+assert(un.ok && (s.barn[o3.itemId] || 0) === o3.qty && deliveryCarry(s).length === 0, 'unload delivery returns goods');
+// 村誉 15+ 订单金币 +10%
+s.village.rep = 15;
+s.barn[ITEMS.radish.id] = 10;
+s.orders = [{ id: 't1', items: [{ kind: 'crop', id: 'radish', qty: 2 }], coins: 100, xp: 10, done: false }];
+const c1 = s.coins;
+const od = A.deliverOrder(s, 't1');
+assert(od.ok && od.coins === 110 && s.coins === c1 + 110 && od.repHigh === true, 'rep>=15 order +10% coins');
+assert(s.village.rep === 15 + VILLAGE_REP.orderGain, 'order adds rep');
+
+// ---------- 6. 钓鱼 v2 ----------
+section('钓鱼 v2');
+s = newGame('challenge');
+assert(s.daily.fishCasts === 0, 'fish casts 0');
+let cast = A.beginFishingCast(s, { power: 20, baitId: 'worm' });
+assert(cast.ok && cast.cast.depth === 0 && cast.cast.depthName === '近岸', 'near cast depth');
+assert(s.pond.baits.worm === 3 && s.daily.fishCasts === 1, 'bait & cast consumed');
+assert(cast.cast.events.some((e) => e.type === 'real'), 'cast has real bite event');
+assert(cast.cast.biteWindow > 0 && cast.cast.zone > 0 && cast.cast.speed > 0, 'difficulty params present');
+const mid = A.beginFishingCast(s, { power: 50, baitId: 'worm' });
+assert(mid.ok && mid.cast.depth === 1, 'mid depth');
+const far = A.beginFishingCast(s, { power: 80, baitId: 'worm' });
+assert(far.ok && far.cast.depth === 2 && far.cast.depthName === '远水', 'far depth');
+const fourth = A.beginFishingCast(s, { power: 50, baitId: 'worm' });
+assert(fourth.ok && s.daily.fishCasts === 4, '4th cast allowed');
+assert(!A.beginFishingCast(s, { power: 50, baitId: 'worm' }).ok, 'daily cast limit (4) enforced');
+const s2 = newGame('challenge');
+assert(!A.beginFishingCast(s2, { power: 50, baitId: 'shrimp' }).ok, 'no shrimp bait fails');
+{
+  let rareCount = 0, n = 400;
+  for (let i = 0; i < n; i++) {
+    const sim = newGame('challenge');
+    sim.daily.fishCasts = 0; sim.pond.baits = { worm: 0, corn: 0, shrimp: 999 };
+    const r = A.beginFishingCast(sim, { power: 90, baitId: 'shrimp' });
+    if (r.ok && (r.cast.rarity === 'rare' || r.cast.rarity === 'legend')) rareCount++;
+  }
+  console.log(`  远水+虾米 400 次：稀有/传说 ${rareCount} 次（${(rareCount / n * 100).toFixed(1)}%）`);
+  assert(rareCount / n > 0.2, 'far water + shrimp boosts rare fish');
+}
+const cf = A.completeFishing(s, far.cast.fishId, { perfect: true });
+assert(cf.ok && cf.perfect === true, 'completeFishing perfect');
+assert(s.stats.fishCaught === 1 && s.stats.fishPerfect === 1, 'fish stats');
+const fishId2 = far.cast.fishId;
+s.barn[fishId2] = (s.barn[fishId2] || 0) + 1;
+const g = A.resolveCatch(s, fishId2, 'gamble');
+assert(g.ok && (g.mult === 2 || g.mult === 0.5), 'gamble catch still works');
+
+// ---------- 7. 溪桥 21 点（标准规则） ----------
+section('溪桥 21 点（标准规则）');
+assert(bjHand([{ rank: 'A' }, { rank: 'K' }]).total === 21 && bjHand([{ rank: 'A' }, { rank: 'K' }]).blackjack === true, 'A+K = blackjack 21');
+assert(bjHand([{ rank: 'A' }, { rank: 'A' }, { rank: '9' }]).total === 21 && bjHand([{ rank: 'A' }, { rank: 'A' }, { rank: '9' }]).soft === true, 'A+A+9 soft 21');
+assert(bjHand([{ rank: 'A' }, { rank: 'A' }, { rank: '9' }, { rank: '5' }]).total === 16, 'Aces flex down to 1');
+assert(bjHand([{ rank: '10' }, { rank: '6' }, { rank: '9' }]).bust === true, '10+6+9 bust');
+assert(bjHand([{ rank: '10' }, { rank: '6' }, { rank: '5' }]).total === 21 && !bjHand([{ rank: '10' }, { rank: '6' }, { rank: '5' }]).blackjack, '10+6+5 = 21 but not natural');
+assert(bjCardValue({ rank: 'K' }) === 10 && bjCardValue({ rank: 'A' }) === 1, 'card values');
+s = newGame('challenge'); s.coins = 1000; s.settings.safeMode = false;
+let bj = A.bjStart(s, 50);
+assert(bj.ok && s.casino.bj.player.length === 2 && s.casino.bj.dealer.length === 2, 'bj deals 2 cards each');
+assert([...s.casino.bj.player, ...s.casino.bj.dealer].every((c) => c.rank && c.si >= 0 && c.si <= 3), 'cards are standard deck objects');
+if (s.casino.bj.phase === 'player') {
+  assert(s.coins === 950, 'bj start deducts stake');
+  let hitsOk = true;
+  let guard = 15;
+  while (guard-- > 0 && s.casino.bj.phase === 'player') {
+    const before = bjHand(s.casino.bj.player).total;
+    const r = A.bjHit(s);
+    if (!r.ok) hitsOk = false;
+    if (before >= 21) break;
+  }
+  assert(hitsOk, 'bj hit ok');
+}
+assert(s.casino.bj.phase === 'done', 'bj finishes');
+assert(['win', 'lose', 'push', 'blackjack'].includes(s.casino.bj.result), 'bj result valid');
+const hBJ = s.casino.bj;
+if (hBJ.result === 'win' || hBJ.result === 'lose' || hBJ.result === 'push') {
+  const pt = bjHand(hBJ.player).total;
+  const dt = bjHand(hBJ.dealer).total;
+  if (pt <= 21) assert(dt >= BLACKJACK.dealerStand || dt > 21, 'dealer stands 17+ or busts when player stands');
+}
+// 双倍
+s = newGame('challenge'); s.coins = 1000; s.settings.safeMode = false;
+let tries = 0;
+do { A.bjStart(s, 20); tries++; } while (s.casino.bj.phase !== 'player' && tries < 30);
+assert(s.casino.bj.phase === 'player', 'found a non-natural opening hand');
+const stakeBefore = s.casino.bj.stake;
+const coinsBeforeDouble = s.coins;
+const d2 = A.bjDouble(s);
+assert(d2.ok && s.casino.bj.phase === 'done' && s.casino.bj.stake === stakeBefore * 2 && s.casino.bj.player.length === 3, 'bj double doubles stake, draws one card, settles');
+assert(coinsBeforeDouble - stakeBefore === s.coins - (d2.ok ? s.casino.bj.payout : 0), 'bj double coin accounting');
+// 基础策略模拟 RTP
+function basicAction(player, dealerUp, canDouble) {
+  const hd = bjHand(player);
+  const up = bjCardValue(dealerUp);
+  const upV = up === 1 ? 11 : up;
+  if (hd.soft) {
+    const t = hd.total;
+    if (t >= 19) return 'stand';
+    if (t === 18) { if (canDouble && upV >= 2 && upV <= 6) return 'double'; if (upV >= 9) return 'hit'; return 'stand'; }
+    if (canDouble) {
+      if ((t === 13 || t === 14) && upV >= 5 && upV <= 6) return 'double';
+      if ((t === 15 || t === 16) && upV >= 4 && upV <= 6) return 'double';
+      if (t === 17 && upV >= 3 && upV <= 6) return 'double';
+    }
+    return 'hit';
+  }
+  const t = hd.total;
+  if (t >= 17) return 'stand';
+  if (t >= 13) return (upV >= 2 && upV <= 6) ? 'stand' : 'hit';
+  if (t === 12) return (upV >= 4 && upV <= 6) ? 'stand' : 'hit';
+  if (t === 11) return canDouble ? 'double' : 'hit';
+  if (t === 10) return (canDouble && upV <= 9) ? 'double' : 'hit';
+  if (t === 9) return (canDouble && upV >= 3 && upV <= 6) ? 'double' : 'hit';
+  return 'hit';
+}
+{
+  const sim = newGame('challenge');
+  sim.settings.safeMode = false; sim.coins = 1e9;
+  const startCoins = sim.coins; const rounds = 40000; const stake = 10;
+  for (let i = 0; i < rounds; i++) {
+    A.bjStart(sim, stake);
+    let guard2 = 12;
+    while (guard2-- > 0 && sim.casino.bj.phase === 'player') {
+      const hd = sim.casino.bj;
+      const canDouble = hd.player.length === 2 && sim.coins >= hd.stake;
+      const act = basicAction(hd.player, hd.dealer[0], canDouble);
+      if (act === 'hit') A.bjHit(sim);
+      else if (act === 'double') A.bjDouble(sim);
+      else A.bjStand(sim);
+    }
+  }
+  const rtp = (sim.coins - startCoins) / (rounds * stake) + 1;
+  console.log(`  21 点 40000 局（基本策略）回报率约 ${(rtp * 100).toFixed(2)}%`);
+  assert(rtp > 0.95 && rtp < 1.03, 'blackjack basic-strategy RTP near fair (~98-100%)');
+}
+
+// ---------- 8. 骰宝 ----------
+section('骰宝');
+{
+  const counts = { big: 0, small: 0, odd: 0, even: 0, triple: 0 };
+  for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (let c = 1; c <= 6; c++) {
+    const d = [a, b, c];
+    for (const z of Object.keys(counts)) if (sicboWin(d, z)) counts[z] += 1;
+  }
+  assert(counts.big === 105 && counts.small === 105 && counts.odd === 105 && counts.even === 105 && counts.triple === 6, 'sicbo exact combos 105/105/105/105/6');
+  assert(sicboWin([3, 3, 3], 'big') === false && sicboWin([3, 3, 3], 'odd') === false && sicboWin([3, 3, 3], 'triple') === true, 'triple beats big/small/odd/even');
+  const bigBet = SICBO_BETS.find((x) => x.id === 'big'); const triBet = SICBO_BETS.find((x) => x.id === 'triple');
+  assert(bigBet.mult * 105 / 216 > 0.97 && bigBet.mult * 105 / 216 < 0.975, 'big/small RTP 97.2%');
+  assert(triBet.mult * 6 / 216 > 0.94 && triBet.mult * 6 / 216 < 0.95, 'triple RTP 94.4%');
+}
+s = newGame('challenge'); s.coins = 1000; s.settings.safeMode = false;
+assert(!A.sicboRoll(s).ok, 'cannot roll without bet');
+assert(A.sicboPlaceBet(s, 'big', 100).ok && A.sicboPlaceBet(s, 'triple', 50).ok, 'place sicbo bets');
+assert(s.coins === 850 && s.casino.sicbo.total === 150, 'bets deducted & total tracked');
+let sr = A.sicboRoll(s, [4, 5, 6]); // 15 大 单
+assert(sr.ok && sr.result.sum === 15 && sr.result.triple === false, 'roll 4-5-6 sum 15');
+assert(sr.result.hits.big.win === true && sr.result.hits.big.payout === 200, 'big bet pays 1:1 (200)');
+assert(sr.result.hits.triple.win === false && sr.result.payout === 200, 'triple loses on 4-5-6');
+assert(s.coins === 850 + 200, 'sicbo payout added to coins');
+let after = s.coins;
+const nxt = A.sicboNextRound(s);
+assert(nxt.ok && s.casino.sicbo.phase === 'idle' && s.casino.sicbo.total === 0, 'next round resets bets');
+assert(A.sicboPlaceBet(s, 'triple', 10).ok, 'place triple bet');
+assert(s.coins === after - 10, 'triple bet deducted');
+sr = A.sicboRoll(s, [3, 3, 3]);
+assert(sr.ok && sr.result.triple === true && sr.result.hits.triple.payout === 340, 'triple pays 34x (340 on 10)');
+assert(sr.result.hits.big.win === false && sr.result.hits.odd.win === false, 'triple kills big/odd');
+assert(s.casino.sicbo.phase === 'done' && !A.sicboPlaceBet(s, 'big', 10).ok, 'cannot place after done');
+// 清空退回
+s = newGame('challenge'); s.coins = 500;
+A.sicboPlaceBet(s, 'small', 50);
+const beforeClear = s.coins;
+const cl = A.sicboClearBets(s);
+assert(cl.ok && cl.refunded === 50 && s.coins === beforeClear + 50 && s.casino.sicbo.total === 0, 'clear refunds bets');
+// 押注保护：本局总押注 ≤ 余额 50%
+s = newGame('challenge'); s.coins = 500; s.settings.safeMode = true;
+assert(A.sicboPlaceBet(s, 'big', 200).ok, '200 bet ok with 500');
+assert(!A.sicboPlaceBet(s, 'small', 100).ok, 'total 300 > 250 cap rejected by safe mode');
+assert(A.sicboPlaceBet(s, 'small', 50).ok, 'total 250 within cap');
+
+// ---------- 9. 押庄闲（百家乐） ----------
+section('押庄闲（百家乐）');
+{
+  let P = 0, B = 0, T = 0; const N = 60000;
+  let countOk = true;
+  for (let i = 0; i < N; i++) {
+    const r = playBaccaratRound();
+    if (r.result === 'player') P++; else if (r.result === 'banker') B++; else T++;
+    if (r.pTotal < 0 || r.pTotal > 9 || r.bTotal < 0 || r.bTotal > 9) countOk = false;
+    if (r.player.length < 2 || r.player.length > 3 || r.banker.length < 2 || r.banker.length > 3) countOk = false;
+  }
+  const pP = P / N, pB = B / N, pT = T / N;
+  console.log(`  押庄闲 60000 局：闲 ${(pP * 100).toFixed(2)}% · 庄 ${(pB * 100).toFixed(2)}% · 和 ${(pT * 100).toFixed(2)}%`);
+  assert(countOk, 'baccarat card counts & totals valid');
+  assert(pP > 0.42 && pP < 0.47, 'player win prob ~44.6%');
+  assert(pB > 0.43 && pB < 0.48, 'banker win prob ~45.9%');
+  assert(pT > 0.075 && pT < 0.115, 'tie prob ~9.5%');
+  const rtpPlayer = 2 * pP + pT;
+  const rtpBanker = 1.95 * pB + pT;
+  const rtpTie = 9 * pT;
+  assert(rtpPlayer > 0.97 && rtpPlayer < 1.005, 'player bet RTP ~98.8%');
+  assert(rtpBanker > 0.97 && rtpBanker < 1.005, 'banker bet RTP ~98.7% (5% commission)');
+  assert(rtpTie > 0.8 && rtpTie < 0.9, 'tie bet RTP ~85.5%');
+}
+s = newGame('challenge'); s.coins = 1000; s.settings.safeMode = false;
+assert(!A.bacStart(s, 100, 'nope').ok, 'invalid bac bet rejected');
+let bc = A.bacStart(s, 100, 'player');
+assert(bc.ok && s.casino.baccarat.phase === 'done' && s.casino.baccarat.stake === 100, 'baccarat round settles');
+if (bc.result.result === 'player') assert(bc.outcome === 'win' && bc.payout === 200 && s.coins === 900 + 200, 'player win pays 1:1');
+else if (bc.result.result === 'banker') assert(bc.outcome === 'lose' && bc.payout === 0 && s.coins === 900, 'player bet loses on banker');
+else assert(bc.outcome === 'push' && bc.payout === 100 && s.coins === 1000, 'tie pushes player bet');
+// 庄赢抽水（用可复现的种子找到一局庄赢）
+{
+  let found = false;
+  for (let i = 0; i < 60 && !found; i++) {
+    const sim = newGame('challenge'); sim.coins = 1000; sim.settings.safeMode = false;
+    const r = A.bacStart(sim, 100, 'banker');
+    if (r.outcome === 'win') {
+      assert(r.payout === Math.floor(100 * 1.95) && sim.coins === 900 + 195, 'banker win pays 0.95:1 (195 on 100)');
+      found = true;
+    }
+  }
+  assert(found, 'found a banker-win round');
+}
+// 押和命中 9 倍
+{
+  let found = false;
+  for (let i = 0; i < 400 && !found; i++) {
+    const sim = newGame('challenge'); sim.coins = 1000; sim.settings.safeMode = false;
+    const r = A.bacStart(sim, 10, 'tie');
+    if (r.result.result === 'tie') {
+      assert(r.outcome === 'win' && r.payout === 90 && sim.coins === 990 + 90, 'tie bet pays 9x incl. stake');
+      found = true;
+    }
+  }
+  assert(found, 'found a tie round');
+}
+
+// ---------- 10. 农机店 / 工具 / 车辆 / 庄园评级 ----------
+section('农机店/工具/车辆/庄园');
+s = newGame('challenge');
+s.coins = 20000;
+assert(!A.buyTool(s, 'sprinkler').ok, 'level 1 cannot buy sprinkler (needs Lv.3)');
+assert(!A.buyVehicle(s, 'truck').ok, 'level 1 cannot buy truck (needs Lv.4)');
+s.level = 3; s.xp = 150;
+assert(A.buyTool(s, 'sprinkler').ok && A.buyTool(s, 'harvester').ok, 'buy sprinkler + harvester at Lv.3');
+assert(!A.buyTool(s, 'sprinkler').ok, 'cannot buy same tool twice');
+assert(!A.buyTool(s, 'seeder').ok, 'seeder needs Lv.4');
+s.level = 8; s.xp = 4000;
+assert(A.buyTool(s, 'seeder').ok && A.buyTool(s, 'greenhouse').ok, 'buy seeder + greenhouse at Lv.8');
+assert(A.buyVehicle(s, 'truck').ok && A.buyVehicle(s, 'coldtruck').ok, 'buy truck + cold truck');
+assert(s.vehicles.owned.length === 3 && s.vehicles.active === 'coldtruck', 'new vehicle auto-equipped');
+assert(!A.buyVehicle(s, 'truck').ok, 'cannot rebuy owned vehicle');
+assert(A.selectVehicle(s, 'truck').ok && getActiveVehicle(s).id === 'truck', 'switch active vehicle');
+assert(!A.selectVehicle(s, 'nope').ok, 'cannot select unknown vehicle');
+assert(getActiveVehicle(s).cargo === 2 && getActiveVehicle(s).villageSpeed === 230, 'truck stats applied');
+assert(s.estate.pts === 4 * 15 + 30 * 2, 'tools +15 / vehicles +30 estate points');
+assert(estateInfo(s).idx === 0 && estateInfo(s).next.name === '家庭农场', '120 pts not yet tier 1 (needs 350)');
+// 庄园升级奖励：从差 1 分开始收获一块
+s = newGame('challenge');
+s.estate = { pts: ESTATE_TIERS[1].pts - 1, tier: 0 };
+const coinsBeforeTier = s.coins;
+const ht = A.harvestPlot(s, 0);
+assert(ht.ok && ht.estateUp && ht.estateUp.name === '家庭农场', 'estate tier up returned on harvest');
+assert(s.estate.tier === 1 && s.coins === coinsBeforeTier + 15 + 2 + ESTATE_TIERS[1].reward, 'tier-up reward coins granted');
+// 一键农活
+s = newGame('challenge');
+s.seeds = { radish: 10, lettuce: 0, rice: 3, cloudrice: 0 };
+let hAll = A.harvestAllReady(s);
+assert(hAll.ok && hAll.count === 1 && hAll.harvested[0].cropId === 'radish', 'harvestAllReady harvests only ready plot');
+assert(s.barn.radish === 2, 'harvestAllReady adds crops to barn');
+assert(!A.harvestAllReady(s).ok, 'harvestAllReady fails when nothing ready');
+let sowDry = A.sowAll(s, 'radish');
+assert(sowDry.ok && sowDry.planted === 1, 'sowAll radish plants the 1 empty dry plot (plot 0) and skips paddies');
+assert(sowDry.cost === 0, 'sowAll uses seed stock first');
+assert(s.plots[0].cropId === 'radish' && s.plots[2].cropId === 'radish' && s.plots[1].cropId === 'lettuce', 'dry plots planted');
+assert(!A.sowAll(s, 'radish').ok, 'sowAll fails when no compatible empty plot');
+let sowRice = A.sowAll(s, 'rice');
+assert(sowRice.ok && sowRice.planted === 3, 'sowAll rice plants all 3 empty paddies');
+assert(s.plots[3].cropId === 'rice' && s.plots[5].cropId === 'rice', 'paddy plots planted with rice');
+let sowRadishMore = null;
+s.plots[0] = { id: 0, cropId: null, growth: 0, watered: false, lastFamily: null, lastCropId: null, rotationBonus: false };
+s.coins = 100000; s.seeds.radish = 0;
+sowRadishMore = A.sowAll(s, 'radish');
+assert(sowRadishMore.ok && sowRadishMore.planted === 1 && sowRadishMore.cost === CROPS.radish.seedCost, 'sowAll auto-buys seeds when stock empty');
+
+// ---------- 11. 过夜：自动喷灌 / 智能大棚 / 退回 / 重置 ----------
+section('过夜与自动化');
+s = newGame('challenge');
+s.tools.sprinkler = true; s.tools.greenhouse = true;
+s.plots[0] = { id: 0, cropId: 'radish', growth: 0, watered: false, lastFamily: null, lastCropId: null, rotationBonus: false }; // 1 天
+s.plots[1] = { id: 1, cropId: 'wheat', growth: 0, watered: false, lastFamily: null, lastCropId: null, rotationBonus: false }; // 3 天
+s.plots[2] = { id: 2, cropId: null, growth: 0, watered: false, lastFamily: null, lastCropId: null, rotationBonus: false };
+s.weather = 'sunny';
+const advA = A.advanceDay(s);
+assert(advA.autoWatered === 2, 'sprinkler auto-waters both crops');
+assert(s.plots[0].growth === 1, 'radish (1 day) matures overnight');
+assert(s.plots[1].growth === 3, 'wheat grows 1 base + 1 watered + 1 greenhouse = 3');
+assert(s.plots[1].watered === false, 'watered resets after night');
+// 没有农机：小麦一晚只长 1
+s = newGame('challenge');
+s.plots[1] = { id: 1, cropId: 'wheat', growth: 0, watered: false, lastFamily: null, lastCropId: null, rotationBonus: false };
+s.weather = 'sunny';
+A.advanceDay(s);
+assert(s.plots[1].growth === 1, 'plain wheat grows 1/night without tools');
+// 送货未出车：过夜退回仓库
+s = newGame('challenge');
+const off = s.delivery.list[0]; s.barn[off.itemId] = off.qty;
+A.acceptDelivery(s, off.id);
+const advB = A.advanceDay(s);
+assert(advB.returnedCarry === 1 && deliveryCarry(s).length === 0, 'undelivered cargo returned overnight');
+assert((s.barn[off.itemId] || 0) === off.qty, 'returned goods back in barn');
+// 骰宝未开奖筹码过夜退回 + 牌桌重置
+s = newGame('challenge'); s.coins = 500; s.settings.safeMode = true;
+A.sicboPlaceBet(s, 'big', 100);
+const coinsWithPot = s.coins; // 400
+const advC = A.advanceDay(s);
+assert(s.coins === coinsWithPot + 100, 'unrolled sicbo bets refunded on new day');
+assert(s.casino.sicbo.total === 0 && s.casino.sicbo.phase === 'idle' && s.casino.bj.phase === 'idle' && s.casino.baccarat.phase === 'idle', 'casino tables reset on new day');
+
+// ---------- 12. 土地扩建（南坡新田）与过夜重置 ----------
+section('扩建/其他');
+s = newGame('challenge');
+s.day = 7;
+s.coins = 600;
+assert(getDueToday(s).amount === 500, 'due day7 = 500');
+const rp = A.repayLoan(s, 500);
+assert(rp.ok && s.coins === 100 && getNextUnpaidInstallment(s).dueDay === 14, 'repay first installment');
+s.level = 8; s.xp = 4000; s.coins = 5000; s.expansions = 2;
+s.plots = [];
+for (let i = 0; i < 12; i++) s.plots.push({ id: i, cropId: null, growth: 0, watered: false, lastFamily: null, lastCropId: null, rotationBonus: false });
+const nextExp = A.getNextExpansion(s);
+assert(nextExp && nextExp.add === 8 && nextExp.cost === 1800 && nextExp.label.includes('南坡'), '3rd expansion = 8 south plots');
+const ex = A.expandFarm(s);
+assert(ex.ok && ex.added === 8 && s.plots.length === 20 && s.expansions === 3, 'expand to 20 plots');
+assert(s.plots[19].id === 19 && s.plots[19].cropId === null, 'new plots initialized');
+assert(!A.getNextExpansion(s) && !A.expandFarm(s).ok, 'no more expansions after 20 plots');
+s.village.rep = 5;
+s.pond.baits.worm = 0;
+s.day = 1; s.weather = 'sunny';
+const adv2 = A.advanceDay(s);
+assert(adv2.ok && s.day === 2 && solarTermForDay(s.day).name === '春分', 'day advance works');
+assert(s.delivery.list.length === 2 && s.delivery.day === 2, 'delivery regenerated');
+s.day = 7; s.weather = 'sunny';
+A.advanceDay(s);
+assert(s.day === 8 && solarTermForDay(s.day).name === '谷雨', 'day 8 is 谷雨');
+s.signIn = { dayIndex: 2, lastClaimDay: 0 };
+const baitBefore = s.pond.baits.worm;
+const si = A.claimSignIn(s);
+assert(si.ok && s.pond.baits.worm === baitBefore + 1, 'sign-in day 3 gives worm bait');
+
+// ---------- 13. 旧存档迁移 ----------
+section('旧存档迁移');
+{
+  const old = newGame('challenge');
+  old.day = 5; old.coins = 777;
+  // 模拟 v2.0 存档形状
+  old.delivery.carry = { id: 'delx', itemId: 'radish', qty: 2, coins: 30, xp: 10, rep: 3 }; // 单包裹
+  old.delivery.list = [{ id: 'del5_0', kind: 'crop', itemId: 'radish', qty: 2, coins: 30, xp: 10, rep: 3, done: false }];
+  delete old.tools; delete old.vehicles; delete old.estate;
+  delete old.casino.sicbo; delete old.casino.baccarat;
+  old.casino.dice = { active: false, phase: 'idle' };
+  delete old.settings.bgm;
+  const mig = migrateState(old);
+  assert(Array.isArray(mig.delivery.carry) && mig.delivery.carry.length === 1 && mig.delivery.carry[0].id === 'delx', 'old single carry migrated to array');
+  assert(mig.delivery.list[0].dest === 0 && mig.delivery.list[0].destName === DESTINATIONS[0].name, 'old delivery offer gets destination');
+  assert(mig.tools && mig.tools.sprinkler === false && mig.tools.greenhouse === false, 'tools defaults added');
+  assert(mig.vehicles && mig.vehicles.owned.includes('trike') && mig.vehicles.active === 'trike', 'vehicle defaults added');
+  assert(mig.estate && mig.estate.pts === 0 && mig.estate.tier === 0, 'estate defaults added');
+  assert(mig.settings.bgm === true, 'bgm setting defaults on');
+  assert(mig.casino.sicbo && mig.casino.sicbo.total === 0 && mig.casino.sicbo.bets.small === 0, 'sicbo state added');
+  assert(mig.casino.baccarat && mig.casino.baccarat.phase === 'idle', 'baccarat state added');
+  assert(mig.casino.dice === undefined, 'old dice state removed');
+  assert(mig.coins === 777 && mig.day === 5, 'existing progress preserved');
+}
+
+// 汇总
+console.log(`\n===== v2.1 测试结果: ${passed} passed, ${failed} failed =====`);
+process.exit(failed ? 1 : 0);

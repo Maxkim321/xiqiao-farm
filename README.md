@@ -1,0 +1,380 @@
+# 溪桥小农庄 · Xiqiao Farm
+
+> 一个跑在浏览器里的 **2.5D 可操控农场经营小游戏原型**：回村承包农场、种田养鱼、开小货车去镇上送货、在村口棋牌室玩两把，再把小农庄做成五星合作社。
+>
+> **原生 Canvas 2D + 原生 ES Modules，零依赖、零构建、零外部美术/音频资源**（像素画、UI、音效、BGM 全部由代码生成）。
+> 目标平台是微信小游戏（当前为浏览器可玩原型，尚未接 `wx.*` 适配层）。
+
+![version](https://img.shields.io/badge/version-2.1.0-2f6b4f)
+![license](https://img.shields.io/badge/license-MIT-blue)
+![dependencies](https://img.shields.io/badge/dependencies-0-success)
+![tests](https://img.shields.io/badge/tests-197%20assertions%20passed-2f6b4f)
+![tech](https://img.shields.io/badge/JavaScript-ES%20Modules%20%2B%20Canvas%202D-f7df1e?logo=javascript&logoColor=black)
+
+<p align="center">
+  <img src="docs/screenshots/01-title.png" width="30%" alt="标题页" />
+  <img src="docs/screenshots/02-village.png" width="30%" alt="可操控的 3/4 斜俯视村庄" />
+  <img src="docs/screenshots/07-drive.png" width="30%" alt="出村送货：伪 3D 公路驾驶" />
+</p>
+
+---
+
+## 目录
+
+- [项目简介](#项目简介)
+- [游戏截图](#游戏截图)
+- [核心玩法](#核心玩法)
+- [操作方式](#操作方式)
+- [快速开始](#快速开始)
+- [技术架构](#技术架构)
+- [工程化与可延展性](#工程化与可延展性)
+- [概率与数值验证](#概率与数值验证)
+- [版本演进与设计文档](#版本演进与设计文档)
+- [合规声明](#合规声明)
+- [目录结构](#目录结构)
+- [已知限制与 Roadmap](#已知限制与-roadmap)
+- [License 与致谢](#license-与致谢)
+
+---
+
+## 项目简介
+
+「溪桥小农庄」是一个从「种田 + 还贷」出发、逐步长出来的休闲经营小游戏。爷爷留下 6 块田、一口鱼塘和一张 **3000 金币的创业贷**（第 7/14/21 天分三期还 500/1000/1500）；还清之后不是结束，而是**长期经营的开始**：开垦南坡新田、买农机、换货车、冲五星庄园评级。
+
+它同时也是一个**个人独立完成、从调研 → 设计 → 实现 → 数值验证 → 试玩反馈迭代**的完整项目：仓库里保留了最初的设计调研文档、两个版本的代码（v1 原型 → v2.1 重制版）和一套不依赖浏览器的核心逻辑测试 + 数值模拟器。
+
+**为了面试/展示，这个项目最值得聊的几点：**
+
+- **不借助任何游戏引擎**，用原生 Canvas 2D 手写了 2.5D 可操控世界：44×34 瓦片地图、8×8 分块预渲染、按落脚点 Y 排序、碰撞网格、A* 点地寻路、摇杆 + 点地 + A 键三套输入。
+- **伪 3D 公路驾驶小游戏**（Super Scaler 思路）：自己推导投影、弯道、路旁景物、障碍碰撞、到站卸货与结算。
+- **有深度的钓鱼与种田系统**：抛竿蓄力/水深/饵料 → 假口与真口 → 提竿窗口 → 绿带收线；稻鱼共生、轮作、节气、加工、送货、村誉。
+- **概率透明、可验证的棋牌室**（仅内部体验）：21 点、骰宝、押庄闲全部按主流规则与公开概率实现，测试里用 4–6 万局模拟校验 RTP。
+- **程序化 WebAudio**：无音频文件，纯代码合成音效与 4 首循环 BGM，按村庄 / 棋牌室 / 公路驾驶场景自动交叉淡入淡出。
+- **工程结构清晰**：核心逻辑（`src/core/`）纯函数、无 DOM 依赖，可直接用 Node 跑测试；`data.js` 数据驱动；UI 是自研的 Canvas 弹窗/命中区/滚动框架。
+
+---
+
+## 游戏截图
+
+<table>
+<tr>
+  <td align="center"><img src="docs/screenshots/03-farm-overview.png" width="100%" /><br/><sub><b>农田总览</b>：一键浇水 / 一键收获 / 一键播种 + 庄园评级 + 地块速览</sub></td>
+  <td align="center"><img src="docs/screenshots/05-shop.png" width="100%" /><br/><sub><b>农机店</b>：自动喷灌、收割机、播种机、智能大棚、三辆车</sub></td>
+  <td align="center"><img src="docs/screenshots/06-delivery.png" width="100%" /><br/><sub><b>送货站</b>：接单装车，小货车一次装 2 单</sub></td>
+</tr>
+<tr>
+  <td align="center"><img src="docs/screenshots/08-drive-result.png" width="100%" /><br/><sub><b>送货结算</b>：完好度 / 碰撞 / 车辆小费 / 零货损 / 提前到达</sub></td>
+  <td align="center"><img src="docs/screenshots/04-south-field.png" width="100%" /><br/><sub><b>南坡新田</b>：Lv.8 解锁 4×2 共 8 块新地，总地块达 20 块</sub></td>
+  <td align="center"><img src="docs/screenshots/14-guide.png" width="100%" /><br/><sub><b>农事手册</b>：10 条上手教程，随时可查</sub></td>
+</tr>
+<tr>
+  <td align="center"><img src="docs/screenshots/13-fishing.png" width="100%" /><br/><sub><b>溪边钓鱼</b>：选饵 → 蓄力抛竿（近/中/远水）→ 辨口 → 收线</sub></td>
+  <td align="center"><img src="docs/screenshots/09-casino.png" width="100%" /><br/><sub><b>村口棋牌室</b>：21 点 / 骰宝 / 押庄闲（内测，仅游戏内金币）</sub></td>
+  <td align="center"><img src="docs/screenshots/11-sicbo.png" width="100%" /><br/><sub><b>骰宝</b>：押注 → 滚骰动画 → 高亮命中区 → 结算</sub></td>
+</tr>
+<tr>
+  <td align="center"><img src="docs/screenshots/10-blackjack.png" width="100%" /><br/><sub><b>溪桥 21 点</b>：A=1/11、黑杰克 3:2、S17、发牌/翻牌动画</sub></td>
+  <td align="center"><img src="docs/screenshots/12-baccarat.png" width="100%" /><br/><sub><b>押庄闲</b>：标准百家乐第三张牌规则，庄赢抽水 5%</sub></td>
+  <td align="center"><img src="docs/screenshots/15-world-shop.png" width="100%" /><br/><sub><b>村道实景</b>：农机店、送货站与停着的三轮车，靠近出现 A 键气泡</sub></td>
+</tr>
+</table>
+
+> 截图来自 960×1708 逻辑分辨率（480×854 @2x）的浏览器实测导出；全部画面由代码绘制。
+
+---
+
+## 核心玩法
+
+### 1. 可操控的溪桥村
+
+- **3/4 斜俯视世界**：44×34 瓦片（32px），老屋、农田、鱼塘木栈道、公告栏、加工坊、送货站、农机店、信用社、棋牌室、村口牌坊、后山，一屏能走完；南边还有河与木桥。
+- **走位与互动**：左下虚拟摇杆 / 键盘 WASD·方向键 / 点击地面自动寻路；靠近目标时右下大按钮自动切换动作（播种/浇水/收获/查看/出车……），也可点带气泡的建筑自动走过去互动。
+- **三轮车 / 小货车 / 冷链小卡**：靠近可上车，村内移速 112 → 188/230/260；接单后车旁/村口/送货站可「出发送货」。
+
+### 2. 种田：不只是点一下收菜
+
+| 机制 | 说明 |
+|---|---|
+| **水田限制** | 第二排 3 块水田只能种水稻 / 云稻；旱地不能种水稻。播种面板按地块过滤种子，核心逻辑也会拒绝 |
+| **稻鱼共生** | 水田种着水稻（生长或成熟都算）时，鱼塘里的鱼每晚额外多长 1 天；收水田水稻 25% 额外得「稻花鱼」 |
+| **轮作** | 每块地记录上茬科属（根茎/叶菜/禾谷/果菜/瓜类/浆果）；换不同科属下一茬 → 收获金币 +15%，空地与播种面板都会标出 |
+| **节气** | 每 7 天春分 → 谷雨 → 小满循环，当令作物金币 +15%，HUD / 老屋 / 播种面板都有提示 |
+| **浇水与天气** | 浇水当夜多长 1 天；雨天作物与鱼再 +1；晴天订单金币 +10%；微风远征金币 +25% |
+| **订单 / 加工 / 送货 / 村誉** | 每日 3 个订单；加工坊做面粉/鱼干/米糕/草莓酱；送货站每日 2 张送货单，交付得金币+经验+村誉；村誉满 15 后订单 +10% |
+
+**长期经营（v2.1 新增）**
+
+- **田地从 6 块 → 20 块**：300 / 800 / 1800 三次扩建，第三次解锁「南坡新田」4×2 共 8 块地（Lv.8）。
+- **4 件农机**（一次性买断）：`自动喷灌`（每晚自动浇水）、`小型收割机`（一键收获）、`手扶播种机`（选一种作物自动种满同类空地）、`智能大棚`（作物每晚再 +1 天）。
+- **农田木牌总览**：汇总可收获/需浇水/生长中/空地，提供全部浇水、一键收获、一键播种、庄园评级和 20 格地块速览（点一下自动跑过去）。
+- **3 辆车**：三轮车（初始，载 1 单）→ 小货车（载 2 单，小费 +15%，村速 230，护甲 2）→ 冷链小卡（载 3 单，小费 +30%，村速 260，护甲 3）。
+- **庄园评级 1–5 星**：收获/加工/订单/远征/送货/扩建/买农机都攒庄园积分，依次升为 小农户 → 家庭农场 → 生态农庄 → 溪桥庄园 → 现代农业园 → 溪桥农业合作社，每级有一次性金币奖励。
+- **等级扩到 Lv.15**，还清 3000 贷款后继续长期经营。
+
+### 3. 出村送货：伪 3D 公路驾驶小游戏
+
+不再是「走到牌坊按一下」，而是真的开车送：
+
+- **多单装车**：不同车辆可装 1–3 单；每张送货单有目的地（溪桥镇口 520m / 柳湾村 900m / 青石镇 1320m，越远报酬越高），同镇合并为一站，沿路依次卸货。
+- **驾驶**：按住左/右按钮（或键盘 A/D/←/→）跟着弯道走；冲出路面会减速、车身抖动。
+- **障碍**：石块、路锥、过路鸡（撞了减速并消耗车辆护甲，护甲用完再撞会扣货物完好度）、水坑（只减速不伤货）。
+- **结算**：`基础金币 × 完好度系数 × (1 + 车辆小费 + 零货损 10% + 提前到达最高 15%)`，零货损还额外 +1 村誉/单；超时则视为迟到送达，没有速度奖励。
+
+### 4. 溪边钓鱼（四段式：抛 · 候 · 起 · 收）
+
+1. **选饵**：蚯蚓饵（均衡）/ 玉米饵（草食鱼）/ 虾米饵（稀有、肉食鱼），可用作物或鱼现做。
+2. **抛竿**：按住蓄力，松手决定 近岸 / 中水 / 远水；越远稀有鱼越多、收线越难。
+3. **辨口**：浮标小抖是假口；猛沉 + 水花 + 音效才是真口，要在窗口内点「提竿」。
+4. **收线**：按住绿带上升、松开下落，罩住随机运动（稳/沉/浮/冲刺）的鱼标；进度满则钓起，全程不出绿区 → 完美收线 +4 经验。
+5. **处理**：收进仓库 / 直接卖 / 加码一搏（50%×2、50%×0.5）。
+
+### 5. 村口棋牌室（内部体验版，仅游戏内金币）
+
+| 游戏 | 规则要点 | 概率 / 赔率 |
+|---|---|---|
+| **溪桥 21 点** | 标准牌面 A–K（A=1/11，J/Q/K=10）；庄家 S17；黑杰克 3:2；可双倍不可分牌；每次抽牌独立 | 基本策略 RTP ≈ 99%；庄家爆牌率约 28% |
+| **骰宝** | 3 颗骰子；押 大 / 小 / 单 / 双（围骰通吃，1:1）或 围骰（1:33） | 大/小/单/双 48.61%，RTP 97.22%；围骰 2.78%，RTP 94.44% |
+| **押庄闲** | 标准百家乐第三张牌规则（闲 0–5 补、6–7 停；庄按第三张牌表补牌）；庄赢抽水 5%；和局退注；押和 1 赔 8 | 庄 45.86% / 闲 44.62% / 和 9.52%；RTP 庄 98.9% / 闲 98.8% / 和 85.5% |
+
+- 所有概率与回报率直接写在牌桌和规则说明里；押注保护默认开启（单注 ≤ 余额 50%）。
+- 发牌、翻牌、滚骰、筹码落桌、中奖彩带/粒子和音效都由代码驱动；纸牌花色用 Canvas 路径绘制，不依赖字体符号。
+- 设计动机、概率推导和外部参考见 [docs/v2重设计方案.md](docs/v2重设计方案.md)。
+
+### 6. 其他系统
+
+- **后山轻远征**：三场自动回合战斗，便当加属性，野猪王/阿黄/稀有种子掉落。
+- **信用社**：应急贷 / 惠农周转贷 / 创业贷，还款日结算、展期、违约（仅承包挑战）。
+- **每日任务 / 签到 / 图鉴 / 天气 / 农事手册**。
+- **程序化 BGM**：标题、村庄、棋牌室、公路驾驶 4 首循环曲目，按场景自动切换，可在设置里开关。
+
+---
+
+## 操作方式
+
+| 操作 | 桌面端 | 手机 / 触屏 |
+|---|---|---|
+| 走路 | WASD / 方向键，或点击地面自动寻路 | 左下虚拟摇杆，或点地面/田块/建筑自动走过去 |
+| 互动 | E / 空格 / Enter（或点击带气泡的目标） | 右下绿色大按钮（随焦点变为 播种/浇水/收获/查看/出车…） |
+| 驾驶转向 | A / D 或 ← / → | 按住底部「◀ 左」「右 ▶」 |
+| 菜单 / 关闭 | 右上 ⚙ 设置；面板右上 × 关闭 | 同左 |
+
+逻辑分辨率 480×854（竖屏），画布以 2x 渲染（960×1708）并按窗口等比缩放，`image-rendering: pixelated` 保持像素锐利。
+
+---
+
+## 快速开始
+
+环境要求：任意现代浏览器（Chrome / Edge / Safari / Firefox）；运行测试需要 Node.js 18+；字体子集化脚本需要 Python 3 + `fonttools` + `brotli`（可选，仅在修改文案后重新生成字体时需要）。
+
+```bash
+# 1. 启动 v2.1 原型（无构建、无依赖安装）
+cd farm-game-v2
+python -m http.server 5174
+# 浏览器打开 http://127.0.0.1:5174/
+
+# 2. 核心逻辑测试（197 项断言，固定随机种子，结果完全可复现）
+node scripts/smoke_v2.mjs
+
+# 3. 数值模拟：300 局「只种田不押注」的 21 天承包挑战
+node scripts/sim.mjs
+
+# 4. 文案改动后重新子集化字体（需要 fonts_src/，见下）
+python scripts/subset_fonts.py
+```
+
+- 存档在浏览器 `localStorage`（key: `xiqiao_farm_save_v1`）；换浏览器/清缓存会丢档。旧版本存档会自动 `migrateState` 兼容。
+- 控制台调试入口：`window.__farm`（可查看 state / hits / modals 等）。
+- 手机体验：桌面浏览器打开后把窗口调窄，或打开 DevTools 手机模式（建议 390×844）。
+- 早期 v1 原型在 `farm-game/`，仍可独立运行（`cd farm-game && python -m http.server 5173`）。
+
+**字体源文件**：仓库已包含子集化后的 `public/fonts/*.woff2`（约 45KB + 264KB）。若需重新子集化，请自行下载源字体放到 `farm-game-v2/fonts_src/`（该目录不入库）：
+
+- Fusion Pixel 12px proportional zh_hans（OFL 1.1）→ `fonts_src/fusion12/fusion-pixel-12px-proportional-zh_hans.ttf.woff2`
+- LXGW WenKai Regular（OFL 1.1）→ `fonts_src/LXGWWenKai-Regular.ttf`
+
+---
+
+## 技术架构
+
+```
+┌────────────────────────────── 浏览器 / 未来 wx.* 适配层 ──────────────────────────────┐
+│  index.html + style.css（@font-face）                                                  │
+│      │                                                                                 │
+│  src/main.js  等字体加载完 → new App(canvas).start()                                   │
+│      │                                                                                 │
+│  src/ui/   ── 表现层（Canvas 2D / Pointer Events / WebAudio）                          │
+│    app.js          主循环、标题、世界输入、HUD、弹窗栈、场景 BGM 切换                   │
+│    world.js        3/4 斜俯视村庄：建图、分块预渲染、碰撞、A*、绘制                     │
+│    drive.js        出村送货伪 3D 公路驾驶（全屏弹窗 + 自己的 update/draw）               │
+│    panels_core.js  引导/手册/农田总览/农机店/播种/鱼塘/订单/送货/老屋/加工/仓库/银行…    │
+│    panels_play.js  棋牌室大厅 / 21 点 / 骰宝 / 押庄闲 / 钓鱼 / 远征 + 弹窗内粒子特效    │
+│    framework.js    自研 UI 框架：面板/按钮/滚动/命中区/多指/Toast/粒子                  │
+│    sprites.js      像素 ASCII 精灵与调色；audio.js WebAudio 音效 + 程序化 BGM           │
+│      │  只调用纯函数动作，读写 state                                                   │
+│  src/core/ ── 核心逻辑层（纯 JS，无 DOM / Canvas / wx 依赖，Node 可直接跑）              │
+│    data.js        所有内容与数值配置（作物/鱼/工具/车辆/食谱/概率/等级/贷款…）           │
+│    state.js       newGame / 存档迁移 / 派生计算（订单、送货单、庄园评级…）               │
+│    actions.js     所有动作：种植/一键农活/加工/送货/驾驶结算/钓鱼/棋牌/贷款/过夜…        │
+│    cards.js       扑克牌、21 点手牌、百家乐发牌（第三张牌规则）、骰宝判定               │
+│    rng.js         hashString + mulberry32，可复现随机                                   │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 几个实现细节
+
+**1）3/4 斜俯视可操控世界（`world.js` + `app.js`）**
+
+- 瓦片地图用 `Uint8Array` 存地形与阻挡；地面按 8×8 瓦片预渲染到离屏 `canvas` 分块缓存，每帧只 `drawImage` 可见块 + 1 次动态水面波光采样。
+- 所有地面物体（建筑、树、玩家、车）按落脚点 `y` 排序绘制，天然得到前后遮挡；农田区域支持两套坐标（北田 3×4、南坡新田 4×2），由 `getPlotRect(plotId)` 统一换算。
+- 移动碰撞按轴分离检测（`canStand(x±dx, y)`、`canStand(x, y±dy)`），点地寻路用 4 向 A*（估价用曼哈顿距离，带可走半径收缩避免卡墙）。
+- 相机用帧率无关阻尼 `1 - exp(-6·dt)` 跟随，并允许越过地图北边界（`CAM_TOP = -170`）露出顶部林带。
+
+**2）伪 3D 公路驾驶（`drive.js`）**
+
+- 道路按 26 米分段投影：`s = (1 - d/VIEW)^1.5`，`y = horizon + (bottom - horizon)·s`，`halfW = 250·s`；远到近绘制梯形路面、红白路肩和虚线中线。
+- 道路中心线 `curveAt(z) = sin(0.0042z)·0.95 + sin(0.0105z + 1.3)·0.32`；相机横向跟随玩家 `playerX`，玩家需要主动转向跟着弯道，否则路面横向漂走并判定冲出路面。
+- 障碍在 `z = dist + 10` 处做跨平面碰撞检测（按横向距离与宽度），到站按里程推进；既有每帧滑行的速度恢复，也有撞后减速/水坑/出界等状态。
+- 结算完全复用 `actions.js` 的 `completeDeliveryRun`，UI 只负责把 `condition / timeRatio / clean / hits` 传回去。
+
+**3）自研 Canvas UI 框架（`framework.js`）**
+
+- 没有 DOM 按钮：每次绘制把命中区 `addHit(id, x, y, w, h, onClick, { clip, onDown, onUp })` 注册进 `hits`；滚动容器会把 hit 的 `y` 减去滚动偏移并附带裁剪矩形 `clip`，命中测试自动忽略被裁掉的部分。
+- 支持多指 Pointer Events（摇杆/驾驶按住按钮用 `pointerId` 区分）、按住（`onDown/onUp`）、滚动拖拽、滚轮、Toast、世界飘字、粒子。
+- 弹窗是栈：`openModal` / `closeModal` / `replaceModal`，`app.update(dt)` 同时驱动 `_anim`、棋牌室动画（`updateCasino`）、钓鱼（`updateFishing`）与驾驶（`updateDrive`）。
+
+**4）程序化音频（`audio.js`）**
+
+- 音效：单个振荡器 + 包络的短音，或数组音序（胜利、升级等）。
+- BGM：每首曲子是一组「和弦进行 + 低音 + 8 分音符旋律事件表」；用 `setInterval` 每 55ms 唤醒，按 `AudioContext.currentTime` 提前 0.22s 排音符；切轨时用 `GainNode` 0.12s 淡出旧轨、0.4s 淡入新轨。首次用户手势后 `AudioContext.resume()` 自动启动。
+- 歌单：`title`（八音盒）、`village`（三角波拨弦 + 柔和和弦垫）、`casino`（摇摆节奏）、`drive`（138 BPM 推进低音）。
+
+**5）字体与视觉**
+
+- 标题/按钮/数字用 Fusion Pixel 12px，正文用 LXGW WenKai；`scripts/subset_fonts.py` 扫描 `src/**/*.js` 与 `index.html` 中出现的全部字符（当前 1245 个），用 `fonttools` 子集化为 woff2。
+- 色板、手绘纸片木框面板（3px 深棕描边 + 4px 硬阴影）、按钮、胶囊标签、血条/进度条都收敛在 `framework.js` 的 token 里，改风格只动一处。
+- 所有像素精灵（作物、鱼、道具、宠物、敌人、加工品图标）在 `sprites.js` 用 ASCII 字符画 + 调色表定义；牌面花色用贝塞尔路径画。
+
+---
+
+## 工程化与可延展性
+
+- **数据驱动**：`src/core/data.js` 一处维护 8 种作物、8 种鱼、4 件农机、3 辆车、4 个食谱、3 种货币/赌桌规则、6 档庄园评级、15 级等级表、贷款产品、天气、每日任务……改数值或加内容通常只改这一个文件。
+- **纯逻辑核心可测试**：`src/core/*` 不引用 `window`/`document`/`canvas`，测试直接 `import` 后在 Node 里跑；`smoke_v2.mjs` 用固定种子接管 `Math.random`，197 项断言每次运行完全一致（约 1 秒内跑完）。
+- **数值模拟器**：`scripts/sim.mjs` 用「认真种田但不碰棋牌室」的 bot 跑 300 局 21 天承包挑战，作为改数值后的回归依据。
+- **存档迁移**：`migrateState` 只增不删地补齐新字段（v2.0 单包裹 carry → 数组、旧送货单补目的地、新牌桌状态、tools/vehicles/estate、BGM 设置等），老存档刷新后直接继续玩。
+- **模块边界**：新增玩法 = 在 `data.js` 加配置 + 在 `actions.js` 加纯函数动作 + 在 `panels_*.js` 加绘制函数 + 在 `app.js` 的 `drawModal` 里注册一个 case；`drive.js` 就是按这个方式新增的独立模块。
+
+---
+
+## 概率与数值验证
+
+测试与模拟均来自 `farm-game-v2/scripts/smoke_v2.mjs`（固定种子，可复现）：
+
+| 项目 | 理论值 / 参考 | 本项目结果 |
+|---|---|---|
+| 21 点（A=1/11，S17，黑杰克 3:2，不可分牌） | 基本策略 RTP ≈ 99%，庄家爆牌率 ≈ 28–29% | 4 万局基本策略模拟 RTP ≈ **100.8%**（单次模拟误差约 ±0.5%，长期贴近 99–100% 公平线） |
+| 押庄闲（百家乐第三张牌规则） | 闲 44.62% / 庄 45.86% / 和 9.52% | 6 万局：闲 **44.38%** / 庄 **46.01%** / 和 **9.61%**；RTP 闲 98.8% / 庄 98.7% / 和 85.5% |
+| 骰宝 大 / 小 / 单 / 双（围骰通吃） | 105/216 = 48.61%，RTP 97.22% | 穷举 216 种组合验证 105 × 4，RTP 97.22% |
+| 骰宝 围骰（1:33） | 6/216 = 2.78% | RTP 94.44% |
+| 远水 + 虾米饵 稀有/传说鱼占比 | 设计目标 > 25% | 400 次模拟约 33–35% |
+| 21 天承包挑战（纯种田 bot，不押注不借贷） | 设计上应可稳定通关 | 300 局通关 **≈ 99%**（首期第 7 天偶有失手）；还清后进入长期经营 |
+
+外部规则与概率参考：Wizard of Odds（[Blackjack 规则与策略](https://wizardofodds.com/games/blackjack/)、[Baccarat 基础](https://wizardofodds.com/games/baccarat/basics/)、[Sic Bo](https://wizardofodds.com/games/sic-bo/)）等公开资料，详细调研笔记见 `docs/v2重设计方案.md`。
+
+---
+
+## 版本演进与设计文档
+
+| 版本 | 位置 | 关键词 |
+|---|---|---|
+| **v0.9 初版原型** | `farm-game/` | 固定农田面板、抛竿钓鱼 v1、转盘/赌马、街机式弹窗 UI、67 项测试；验证了「种田+还贷+押注」的核心循环 |
+| **v2.0 重制版** | `farm-game-v2/` | 试玩反馈后整体重做：2.5D 可操控村庄、四段式钓鱼、21 点 + 五骰扑克、稻鱼共生/轮作/节气/加工/送货/村誉、字体与 UI 全面升级 |
+| **v2.1（当前）** | `farm-game-v2/` | 长期经营（6→20 块地、农机店、车辆、庄园评级 Lv.15）、伪 3D 公路送货小游戏、棋牌室重做（标准 21 点/骰宝/押庄闲 + 动画特效）、一键农活、程序化 BGM、农事手册 |
+
+文档：
+
+- [docs/悠闲农场小游戏_调研与设计文档.md](docs/悠闲农场小游戏_调研与设计文档.md)：可行性、微信小游戏发布流程与合规、UI/数值/玩法、盈利方式、外部押注游戏研究、v1 实施记录。
+- [docs/v2重设计方案.md](docs/v2重设计方案.md)：v1 诊断、TapTap 2.5D 操控游戏调研、2.5D 方案对比、钓鱼与棋牌重设计、字体/UI 规格、v2.0 / v2.1 实施记录。
+- [farm-game-v2/README.md](farm-game-v2/README.md)：v2.1 的详细玩法、调参入口与开发笔记。
+- [docs/screenshots/](docs/screenshots/)：README 所用的全部实测截图。
+
+---
+
+## 合规声明
+
+- 本仓库是**个人学习与作品集性质的原型项目**，不是真实赌博产品或资金交易平台。
+- 棋牌室模块**仅使用游戏内虚拟金币**，不涉及任何真实货币充值、提现、兑换或交易；押注保护默认开启。
+- 微信小游戏平台运营规范限制赌博、竞猜、老虎机、轮盘等内容：**若计划正式上架，必须下线/改造成无金币押注的挑战玩法**（设计文档第 5、10 章给出了改造方案），并补齐 `wx.*` 适配、备案与自审流程。
+- 字体 Fusion Pixel 与 LXGW WenKai 均采用 SIL Open Font License 1.1，许可文件保留在 `farm-game-v2/public/fonts/`；其余代码、像素画、UI、音效与 BGM 均为本项目原创/程序化生成，代码以 MIT 协议开源。
+
+---
+
+## 目录结构
+
+```
+.
+├─ README.md                     本文件（项目总览 / 展示）
+├─ LICENSE                       MIT（字体为 OFL 1.1，见 public/fonts）
+├─ docs/
+│  ├─ 悠闲农场小游戏_调研与设计文档.md
+│  ├─ v2重设计方案.md
+│  └─ screenshots/               README 展示截图（600×1068）
+├─ farm-game/                    v0.9 初版原型（保留作迭代对照）
+└─ farm-game-v2/                 v2.1 主项目
+   ├─ index.html / style.css
+   ├─ package.json               serve / test / sim / fonts 脚本
+   ├─ public/fonts/              子集化 woff2 + OFL 许可
+   ├─ src/
+   │  ├─ main.js
+   │  ├─ core/                   data.js · state.js · actions.js · cards.js · rng.js
+   │  └─ ui/                     app.js · world.js · drive.js · framework.js · sprites.js · audio.js · panels_core.js · panels_play.js
+   └─ scripts/
+      ├─ smoke_v2.mjs            197 项核心逻辑断言
+      ├─ sim.mjs                 300 局 21 天挑战模拟
+      └─ subset_fonts.py         扫描源码字符并子集化字体
+```
+
+### 想改点什么？
+
+| 想改什么 | 改哪里 |
+|---|---|
+| 作物价格/天数/产量/科属/解锁等级 | `farm-game-v2/src/core/data.js` → `CROPS` |
+| 农机 / 车辆 / 庄园评级 | `data.js` → `TOOLS`、`VEHICLES`、`ESTATE_TIERS`；动作在 `actions.js` 的 `buyTool/buyVehicle/expandFarm` |
+| 送货报酬 / 驾驶参数 | `state.js` → `generateDeliveriesFor`；`data.js` → `DESTINATIONS`、`DRIVE`；结算在 `actions.js` → `completeDeliveryRun` |
+| 驾驶手感 / 关卡密度 | `src/ui/drive.js` → `ensureDrive`（障碍间距与车道）、`updateDrive`（转向/减速/碰撞）、`project`（透视） |
+| 棋牌规则与赔率 | `data.js` → `BLACKJACK`、`SICBO_BETS`、`BACCARAT_BETS`；逻辑在 `actions.js` 的 `bj*/sicbo*/bacStart` 与 `cards.js` |
+| 钓鱼难度与鱼种权重 | `data.js` → `FISH`、`BAITS`、`FISHING_DEPTHS`、`FISH_DIFFICULTY`；收线手感在 `panels_play.js` → `updateFishing` |
+| 地图 / 建筑 / 装饰 / 新田坐标 | `src/ui/world.js` → `buildWorld()`、`getPlotRect()` |
+| 字体 / 色板 / 按钮风格 | `src/ui/framework.js`；改文案后跑 `scripts/subset_fonts.py` |
+| 背景音乐 | `src/ui/audio.js` → `TRACKS`（每首曲子是 8 分音符事件表） |
+
+---
+
+## 已知限制与 Roadmap
+
+**已知限制**
+
+- 目前是浏览器原型，**尚未接入微信小游戏 `wx.*` 适配层**（`wx.createCanvas`、本地存档、`wx.loadFont` 仅支持本地 TTF 等）；字体在迁移时需改用 TTF 子集。
+- 人物/车辆是程序化像素图形 + 轻微起伏，没有逐帧行走/换向动画。
+- 音效与 BGM 为 WebAudio 实时合成，未提供独立音频文件；不同设备音色会略有差异。
+- 暂无云存档、排行榜、社交/好友系统与内购。
+- 数值由脚本模拟 + 浏览器走查验证，尚未经过大规模真人试玩调优。
+
+**Roadmap**
+
+- [ ] 微信小游戏适配层 + 主包体控制（当前代码与资源总计 < 1MB，远小于 4MB 主包上限）
+- [ ] 作物杂交/变异、伙伴升级与自动化帮手
+- [ ] 更丰富的天气与季节事件、节日活动
+- [ ] 驾驶小游戏的 OutRun 式分岔路与限时加时
+- [ ] 手柄/键盘完整导航与无障碍选项
+- [ ] 把核心层抽成可复用包，尝试迁移到其他 Canvas 运行时
+
+---
+
+## License 与致谢
+
+- 代码与原创内容：[MIT License](LICENSE)
+- 字体：[Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font)（OFL 1.1）、[LXGW WenKai / 霞鹜文楷](https://github.com/lxgw/LxgwWenKai)（OFL 1.1）
+- 感谢所有公开分享游戏设计、概率资料与开源工具的创作者。
+
+如果这个项目对你有帮助，欢迎点个 Star ⭐；也欢迎提 Issue 交流玩法与实现。

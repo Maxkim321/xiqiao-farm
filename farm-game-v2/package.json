@@ -1,0 +1,14 @@
+{
+  "name": "xiqiao-farm-v2",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "溪桥小农庄 v2.1 · 2.5D 可操控农场经营小游戏原型（原生 Canvas 2D / 零依赖 / 可操控村庄 + 伪3D 公路送货 + 钓鱼 + 棋牌室）",
+  "scripts": {
+    "serve": "python -m http.server 5174",
+    "test": "node scripts/smoke_v2.mjs",
+    "sim": "node scripts/sim.mjs",
+    "fonts": "python scripts/subset_fonts.py"
+  }
+}

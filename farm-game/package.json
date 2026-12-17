@@ -1,0 +1,12 @@
+{
+  "name": "xiqiao-farm",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "description": "溪桥小农庄 · 内部体验版（原生 Canvas 小游戏原型）",
+  "scripts": {
+    "serve": "python -m http.server 5173",
+    "test": "node scripts/smoke.mjs",
+    "sim": "node scripts/sim.mjs"
+  }
+}

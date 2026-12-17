@@ -1,0 +1,23 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# 本地调研缓存（原始网页抓取，不入库）
+.tmp_research/
+research/
+
+# 字体源文件（体积大）：仓库只保留子集化后的 woff2，源字体按 README 自行下载
+farm-game-v2/fonts_src/
+
+# 开发过程中的截图原始输出（README 所用截图在 docs/screenshots/）
+farm-game-v2/shots/
+
+# Python
+__pycache__/
+*.pyc
