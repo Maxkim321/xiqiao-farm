@@ -101,9 +101,11 @@ export class Sfx {
     this.track = null;          // 期望播放的曲目
     this._playing = null;       // { name, step, nextTime, gain, timer }
     this._master = null;
+    this._suspended = false;    // 切后台暂停中
   }
 
   ensure() {
+    if (this._suspended) return this.ctx; // 后台暂停中不擅自恢复
     try {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -158,6 +160,28 @@ export class Sfx {
     }
   }
 
+  // ------------------------------ 后台暂停 / 恢复 ------------------------------
+  /** 切后台：停 BGM 调度并挂起 AudioContext，歌声立刻停 */
+  suspend() {
+    if (this._suspended) return;
+    this._suspended = true;
+    this._stopBgm();
+    try { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); } catch { /* ignore */ }
+  }
+
+  /** 回前台：恢复 AudioContext，并按期望曲目重启 BGM（设置里关了 BGM 则不播） */
+  resume() {
+    if (!this._suspended) return;
+    this._suspended = false;
+    try { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); } catch { /* ignore */ }
+    if (this.bgmEnabled && this.track && !this._playing) {
+      // ctx.resume 是异步的，稍等 running 后再启动调度
+      setTimeout(() => {
+        if (!this._suspended && this.bgmEnabled && this.track && !this._playing) this._startBgm(this.track);
+      }, 60);
+    }
+  }
+
   // ------------------------------ BGM 控制 -----------------------------------
   setBgmEnabled(on) {
     this.bgmEnabled = on !== false;
@@ -165,6 +189,7 @@ export class Sfx {
   }
 
   setTrack(name) {
+    if (this._suspended) { this.track = name; return; }
     if (name === this.track) {
       // 首次点击后 AudioContext 才 running：这里补启动
       if (this.bgmEnabled && !this._playing && name) this._startBgm(name);

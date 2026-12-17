@@ -33,9 +33,9 @@ function hillLayout(app) {
   const mx = (x) => (mirror ? W - x : x);
   return {
     scale, mirror, s: scale,
-    base: { x: mx(84), y: 770, r: 48 * scale, maxR: 46 * scale, knob: 22 * scale },
-    attack: { x: mx(400), y: 762, r: 46 * scale },
-    dodge: { x: mx(292), y: 790, r: 38 * scale },
+    base: { x: mx(84), y: H - 84, r: 48 * scale, maxR: 46 * scale, knob: 22 * scale },
+    attack: { x: mx(400), y: H - 92, r: 46 * scale },
+    dodge: { x: mx(292), y: H - 64, r: 38 * scale },
   };
 }
 
@@ -60,7 +60,7 @@ function ensureHill(app, modal) {
       dashCd: 0, dashT: 0, dashX: 0, dashY: 0,
       attackHeld: false, bufAttack: 0, bufDash: 0, dodgeShoutCd: 0,
     },
-    joy: { active: false, id: null, ox: 84, oy: 770, kx: 0, ky: 0, maxR: 46 },
+    joy: { active: false, id: null, ox: 84, oy: H - 84, kx: 0, ky: 0, maxR: 46 },
     ghosts: [], particles: [], floaters: [], banner: null, shake: 0,
     endType: null, endDelay: 0, over: false, prevKeys: new Set(),
     started: 0,
@@ -294,7 +294,7 @@ export function onPointerDown(app, modal, p, e) {
   const side = L.mirror ? p.x > W - 252 : p.x < 252;
   const zone = dynamic
     ? (side && p.y > 250)
-    : (side && p.y > 640 && (L.mirror ? p.x > W - 230 : p.x < 230));
+    : (side && p.y > H - 214 && (L.mirror ? p.x > W - 230 : p.x < 230));
   if (zone) {
     run.joy.active = true;
     run.joy.id = e.pointerId;
@@ -317,7 +317,7 @@ export function onPointerMove(app, modal, p, e) {
   const run = modal.run;
   if (!run?.joy?.active || e.pointerId !== run.joy.id) return;
   let dx = p.x - (Number.isFinite(run.joy.ox) ? run.joy.ox : 84);
-  let dy = p.y - (Number.isFinite(run.joy.oy) ? run.joy.oy : 770);
+  let dy = p.y - (Number.isFinite(run.joy.oy) ? run.joy.oy : H - 84);
   const len = Math.hypot(dx, dy);
   const maxR = run.joy.maxR || 46;
   if (len > maxR) { dx = (dx / len) * maxR; dy = (dy / len) * maxR; }

@@ -629,7 +629,7 @@ export function drawElectro(app, modal) {
   }
 
   // 底部提示 + 操作按钮
-  app.text('左/右 走位 · 按住通电 · 松手泄放 · 急流来前回左边安全石', W / 2, 658, { size: 12, weight: 600, color: 'rgba(255,255,255,0.85)', align: 'center', baseline: 'middle', stroke: 'rgba(16,34,30,0.8)', strokeWidth: 3 });
+  app.text('左/右 走位 · 按住通电 · 松手泄放 · 急流来前回左边安全石', W / 2, H - 196, { size: 12, weight: 600, color: 'rgba(255,255,255,0.85)', align: 'center', baseline: 'middle', stroke: 'rgba(16,34,30,0.8)', strokeWidth: 3 });
 
   const leftPressed = run.holdLeft;
   const rightPressed = run.holdRight;
@@ -645,12 +645,12 @@ export function drawElectro(app, modal) {
     app.pixel(label, cx, cy + off + 1, { size: 20, color: '#3A2A1E', align: 'center', baseline: 'middle' });
     app.addHit(id, cx - r, cy - r, r * 2, r * 2, null, { sound: 'none', onDown, onUp });
   };
-  drawMoveBtn('electro:left', 84, 768, '左', leftPressed, () => { run.holdLeft = true; }, () => { run.holdLeft = false; });
-  drawMoveBtn('electro:right', 176, 768, '右', rightPressed, () => { run.holdRight = true; }, () => { run.holdRight = false; });
+  drawMoveBtn('electro:left', 84, H - 86, '左', leftPressed, () => { run.holdLeft = true; }, () => { run.holdLeft = false; });
+  drawMoveBtn('electro:right', 176, H - 86, '右', rightPressed, () => { run.holdRight = true; }, () => { run.holdRight = false; });
 
   // 通电大按钮
   const bx = 374;
-  const by = 764;
+  const by = H - 90;
   const br = 58;
   const pressed = run.shocking;
   ctx.fillStyle = 'rgba(12,30,28,0.55)';

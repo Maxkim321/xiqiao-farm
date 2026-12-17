@@ -11,7 +11,7 @@ import { DRIVE, ITEMS, DESTINATIONS } from '../core/data.js';
 import { createRng, hashString } from '../core/rng.js';
 
 const HORIZON = 268;
-const ROAD_BOTTOM = 742;
+const roadBottom = () => H - 112;
 const VIEW = DRIVE.viewDist;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -27,7 +27,7 @@ function project(d) {
   const s = Math.pow(1 - t, 1.5);
   return {
     s,
-    y: HORIZON + (ROAD_BOTTOM - HORIZON) * s,
+    y: HORIZON + (roadBottom() - HORIZON) * s,
     halfW: 250 * s,
   };
 }
@@ -155,7 +155,7 @@ export function updateDrive(app, modal, dt) {
     dr.offroadT += dt;
     dr.offroadSfxT -= dt;
     if (dr.offroadSfxT <= 0) { dr.offroadSfxT = 0.45; app.sfx.play('offroad'); }
-    if (Math.random() < dt * 14) pushParts(dr, W / 2 + (Math.random() - 0.5) * 90, 705, ['#b9a888', '#8fbf76', '#d9c9a8'], 2, { speed: 70, up: 30, gravity: 160 });
+    if (Math.random() < dt * 14) pushParts(dr, W / 2 + (Math.random() - 0.5) * 90, H - 149, ['#b9a888', '#8fbf76', '#d9c9a8'], 2, { speed: 70, up: 30, gravity: 160 });
   } else {
     dr.offroadT = 0;
   }
@@ -616,7 +616,7 @@ function drawPlayerVehicle(app, modal, dr, t) {
   const bob = Math.sin(t * 26) * (dr.offroad ? 2.6 : 1.1) * clamp(dr.speed / DRIVE.baseSpeed, 0.4, 1.2);
   const lean = (dr.steerInput || 0) * 0.07;
   const cx = W / 2;
-  const cy = 676;
+  const cy = H - 178;
   // 车底阴影
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
@@ -734,7 +734,7 @@ function drawDriveHud(app, modal, dr, s, t) {
 function drawDriveControls(app, modal, dr, t) {
   const ctx = app.ctx;
   const mk = (dir, x, label) => {
-    const y = 720; const w = 218; const h = 112;
+    const y = H - 134; const w = 218; const h = 112;
     const held = dir === 'left' ? (modal.hold?.left?.size || 0) > 0 : (modal.hold?.right?.size || 0) > 0;
     const pressed = held || (dr.nudgeT > 0 && dr.nudgeDir === (dir === 'left' ? -1 : 1));
     ctx.fillStyle = pressed ? 'rgba(255,244,220,0.28)' : 'rgba(255,244,220,0.14)';

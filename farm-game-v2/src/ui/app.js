@@ -47,7 +47,7 @@ export class App extends Framework {
     this.screen = 'title';
     this.modals = [];
     this.cam = { x: 0, y: 0 };
-    this.joy = { active: false, id: null, dx: 0, dy: 0, kx: 0, ky: 0, ox: 84, oy: 762, maxR: 46 };
+    this.joy = { active: false, id: null, dx: 0, dy: 0, kx: 0, ky: 0, ox: 84, oy: H - 92, maxR: 46 };
     this.keys = new Set();
     this.path = null;
     this.pendingInteract = null;
@@ -69,7 +69,18 @@ export class App extends Framework {
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => { this.keys.clear(); this.sfx.suspend(); });
+    window.addEventListener('focus', () => this.sfx.resume());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { this.keys.clear(); this.sfx.suspend(); }
+      else this.sfx.resume();
+    });
+    window.addEventListener('pagehide', () => this.sfx.suspend());
+    window.addEventListener('pageshow', () => this.sfx.resume());
+    // 安卓壳 onPause/onResume 双保险钩子
+    window.__farmAudioPause = () => this.sfx.suspend();
+    window.__farmAudioResume = () => this.sfx.resume();
+    this.onResize = () => { if (this.state?.player) this.centerCamera(true); };
   }
 
   // ------------------------------ 状态与存档 ---------------------------------
@@ -250,12 +261,12 @@ export class App extends Framework {
 
   joyBase() {
     const cfg = this.controlCfg();
-    return { x: cfg.mirror ? W - 84 : 84, y: 762, r: 48 * cfg.scale, maxR: 46 * cfg.scale, knob: 22 * cfg.scale };
+    return { x: cfg.mirror ? W - 84 : 84, y: H - 92, r: 48 * cfg.scale, maxR: 46 * cfg.scale, knob: 22 * cfg.scale };
   }
 
   interactButton() {
     const cfg = this.controlCfg();
-    return { x: cfg.mirror ? 74 : 406, y: 758, r: 44 * cfg.scale };
+    return { x: cfg.mirror ? 74 : 406, y: H - 96, r: 44 * cfg.scale };
   }
 
   /** 手指落点是否属于“移动区”：跟随模式下左下半区任意位置都算（镜像时换到右侧） */
@@ -266,7 +277,7 @@ export class App extends Framework {
       return side && p.y > 360;
     }
     const side = cfg.mirror ? p.x > W - 210 : p.x < 210;
-    return side && p.y > 600;
+    return side && p.y > H - 254;
   }
 
   startJoy(p, pointerId) {

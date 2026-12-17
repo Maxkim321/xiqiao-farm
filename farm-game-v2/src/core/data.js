@@ -6,7 +6,7 @@
 export const GAME = {
   title: '溪桥小农庄',
   subtitle: '慢生活农场物语',
-  version: '2.7.0',
+  version: '2.7.1',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
   maxPlots: 20,
@@ -682,6 +682,13 @@ export const ELECTRO = {
 
 // ------------------------------ 游戏公告 / 版本更新记录 ------------------------
 export const CHANGELOG = [
+  {
+    version: '2.7.1', date: '2026-12-17', title: '长屏全屏 · 切后台停音乐',
+    items: [
+      '长屏手机全屏显示：画面按屏幕比例拉高占满，不再上下黑边，也不拉伸变形。',
+      '切到后台音乐自动停，回到游戏自动接着播；设置里关了音乐的不会被打开。',
+    ],
+  },
   {
     version: '2.7.0', date: '2026-12-17', title: '电鱼改成亲手操作：下河电鱼小游戏',
     items: [
