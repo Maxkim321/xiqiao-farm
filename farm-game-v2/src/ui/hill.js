@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // 后山 · 亲自上山（实操模式）
-// 全屏动作小游戏：摇杆/键盘走位，J/空格挥锄，K/Shift 闪避；连打 3 只敌人。
+// 全屏动作小游戏：摇杆/键盘走位，J/空格按住挥锄，K/Shift 朝摇杆方向翻滚闪避（无敌帧+残影）；连打 3 只敌人。
+// v2.4 手感重做：按键按下即触发 + 输入缓冲 + 辅助瞄准 + 闪避远离敌人/穿招 + 前摇更易读。
 // 结算复用 core/hill.js（与自动远征共用掉落表与每日次数），结果面板复用 expResult。
 // ---------------------------------------------------------------------------
 import { C, W, H, FONT_PIXEL } from './framework.js';
@@ -10,10 +11,15 @@ import * as Hcore from '../core/hill.js';
 import { ENEMIES, HILL_COMBAT, REGIONS } from '../core/data.js';
 
 const ARENA = { x0: 40, x1: 440, y0: 150, y1: 630 };
-const PLAYER_SPEED = 152;
-const DASH_SPEED = 430;
-const ATTACK_CD = 0.42;
-const DASH_CD = 1.1;
+const PLAYER_SPEED = 162;
+const DASH_SPEED = 560;
+const DASH_TIME = 0.17;
+const DASH_CD = 0.62;
+const DASH_IFRAME_EXTRA = 0.14;
+const ATTACK_CD = 0.40;
+const ATTACK_REACH = 82;
+const ATK_BUFFER = 0.18;
+const DASH_BUFFER = 0.14;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -37,9 +43,10 @@ function ensureHill(app, modal) {
       dir: 'down', moveX: 0, moveY: 0, lastX: 0, lastY: -1, moving: false,
       atkCd: 0, atkAnim: 0, atkAngle: -Math.PI / 2, hitT: 0, iframes: 0,
       dashCd: 0, dashT: 0, dashX: 0, dashY: 0,
+      attackHeld: false, bufAttack: 0, bufDash: 0, dodgeShoutCd: 0,
     },
     joy: { active: false, id: null, ox: 84, oy: 770, kx: 0, ky: 0 },
-    particles: [], floaters: [], banner: null, shake: 0,
+    ghosts: [], particles: [], floaters: [], banner: null, shake: 0,
     endType: null, endDelay: 0, over: false, prevKeys: new Set(),
     started: 0,
   };
@@ -97,29 +104,57 @@ function facing(run) {
   return { x: fx / l, y: fy / l };
 }
 
+/** 闪避方向：优先摇杆/键盘方向；没推方向就自动朝远离敌人的方向翻滚 */
+function dashDir(run) {
+  const p = run.player;
+  let dx = p.moveX;
+  let dy = p.moveY;
+  if (Math.hypot(dx, dy) < 0.15) {
+    const en = run.enemy;
+    if (en && en.hp > 0) {
+      dx = p.x - en.x;
+      dy = p.y - en.y;
+      if (Math.hypot(dx, dy) < 1) { dx = -(p.lastX || 0); dy = -(p.lastY || -1); }
+    } else {
+      dx = -(p.lastX || 0);
+      dy = -(p.lastY || -1);
+    }
+  }
+  const l = Math.hypot(dx, dy) || 1;
+  return { x: dx / l, y: dy / l };
+}
+
 function tryAttack(app, modal) {
   const run = modal.run;
-  if (!run || run.over || run.error) return;
+  if (!run || run.over || run.error) return false;
   const p = run.player;
-  if (p.atkCd > 0 || p.dashT > 0) return;
-  const face = facing(run);
+  if (p.atkCd > 0 || p.dashT > 0) return false;
+  p.bufAttack = 0;
+  let face = facing(run);
+  const en = run.enemy;
+  // 辅助瞄准：正移动时，若敌人位于前方 140px 内则自动修正挥锄方向
+  if (en && en.hp > 0 && en.spawnT <= 0 && p.moving) {
+    const ex = en.x - p.x;
+    const ey = en.y - p.y;
+    const ed = Math.hypot(ex, ey) || 1;
+    if (ed < 140 && (ex * face.x + ey * face.y) / ed > 0.05) face = { x: ex / ed, y: ey / ed };
+  }
   p.lastX = face.x; p.lastY = face.y;
   p.atkCd = ATTACK_CD; p.atkAnim = 0.2; p.atkAngle = Math.atan2(face.y, face.x);
   app.sfx.play('swing');
-  const en = run.enemy;
-  if (!en || en.hp <= 0 || en.spawnT > 0) return;
+  if (!en || en.hp <= 0 || en.spawnT > 0) return true;
   const dx = en.x - p.x;
   const dy = en.y - p.y;
   const dist = Math.hypot(dx, dy) || 1;
   const dot = (dx * face.x + dy * face.y) / dist;
-  const reach = 74 + en.radius;
-  if (dist < reach && dot > 0.3) {
+  const reach = ATTACK_REACH + en.radius;
+  if (dist < reach && dot > 0.15) {
     let dmg = Math.max(1, Math.round(p.atk * (0.9 + Math.random() * 0.2)) - en.def);
     const crit = Math.random() < 0.12;
     if (crit) dmg = Math.round(dmg * 1.5);
     en.hp -= dmg;
     en.hitT = 0.16;
-    const push = en.elite ? 14 : 28;
+    const push = en.elite ? 8 : 14; // 轻击退，连挥不会把敌人一下打飞出攻击范围
     en.kbx += (dx / dist) * push;
     en.kby += (dy / dist) * push;
     addFloater(run, en.x, en.y - 40, `-${dmg}${crit ? '!' : ''}`, crit ? '#F2B441' : '#FFF4DC', crit ? 23 : 18);
@@ -137,31 +172,60 @@ function tryAttack(app, modal) {
       run.endDelay = last ? 0.95 : 1.05;
     }
   }
+  return true;
+}
+
+function requestAttack(app, modal) {
+  const run = modal.run;
+  if (!run || run.over || run.error) return;
+  run.player.bufAttack = ATK_BUFFER;
+  tryAttack(app, modal);
 }
 
 function tryDash(app, modal) {
   const run = modal.run;
-  if (!run || run.over || run.error) return;
+  if (!run || run.over || run.error) return false;
   const p = run.player;
-  if (p.dashCd > 0 || p.dashT > 0) return;
-  const d = facing(run);
-  p.dashX = d.x; p.dashY = d.y; p.dashT = 0.15; p.dashCd = DASH_CD;
-  p.iframes = Math.max(p.iframes, 0.3);
+  if (p.dashCd > 0 || p.dashT > 0) return false;
+  p.bufDash = 0;
+  const d = dashDir(run);
+  p.dashX = d.x; p.dashY = d.y; p.dashT = DASH_TIME; p.dashCd = DASH_CD;
+  p.iframes = Math.max(p.iframes, DASH_TIME + DASH_IFRAME_EXTRA);
+  p.atkAnim = 0; // 翻滚取消挥锄后摇
+  p.lastX = d.x; p.lastY = d.y;
+  p.dir = Math.abs(d.x) > Math.abs(d.y) ? (d.x > 0 ? 'right' : 'left') : (d.y > 0 ? 'down' : 'up');
+  run.ghosts.push({ x: p.x, y: p.y, dir: p.dir, t: 0, life: 0.22 });
   app.sfx.play('jump');
-  burst(run, p.x, p.y, ['#FFF4DC', '#c9e4a5'], 6, 90);
+  burst(run, p.x, p.y, ['#FFF4DC', '#c9e4a5'], 8, 110);
+  return true;
+}
+
+function requestDash(app, modal) {
+  const run = modal.run;
+  if (!run || run.over || run.error) return;
+  run.player.bufDash = DASH_BUFFER;
+  tryDash(app, modal);
 }
 
 function hitPlayer(app, modal, run, enemy) {
   const p = run.player;
-  if (p.iframes > 0 || run.over) return;
+  if (run.over) return;
+  if (p.iframes > 0) {
+    // 翻滚无敌帧穿过攻击：给一个明确的“闪开”反馈
+    if (p.dodgeShoutCd <= 0) {
+      p.dodgeShoutCd = 0.45;
+      addFloater(run, p.x, p.y - 58, '闪开！', '#FFE9A8', 17);
+    }
+    return;
+  }
   let dmg = Math.max(1, Math.round(enemy.atk * (0.9 + Math.random() * 0.2)) - p.def);
   p.hp = Math.max(0, p.hp - dmg);
-  p.iframes = 0.75;
-  p.hitT = 0.28;
+  p.iframes = 0.7;
+  p.hitT = 0.2;
   const dx = p.x - enemy.x;
   const dy = p.y - enemy.y;
   const l = Math.hypot(dx, dy) || 1;
-  const push = 38;
+  const push = 26;
   p.x = clamp(p.x + (dx / l) * push, ARENA.x0, ARENA.x1);
   p.y = clamp(p.y + (dy / l) * push, ARENA.y0 + 20, ARENA.y1);
   run.shake = 0.3;
@@ -212,8 +276,8 @@ export function onPointerDown(app, modal, p, e) {
   if (p.x < 230 && p.y > 640) {
     run.joy.active = true;
     run.joy.id = e.pointerId;
-    run.joy.ox = p.x;
-    run.joy.oy = p.y;
+    run.joy.ox = clamp(p.x, 52, 226);
+    run.joy.oy = clamp(p.y, 648, H - 56);
     run.joy.kx = 0;
     run.joy.ky = 0;
     return true;
@@ -255,8 +319,8 @@ export function updateHill(app, modal, dt) {
   const keys = app.keys || new Set();
   const has = (...ks) => ks.some((k) => keys.has(k));
   const had = (...ks) => ks.some((k) => run.prevKeys.has(k));
-  if (has('j', ' ') && !had('j', ' ')) tryAttack(app, modal);
-  if (has('k', 'shift') && !had('k', 'shift')) tryDash(app, modal);
+  if (has('j', ' ') && !had('j', ' ')) requestAttack(app, modal);
+  if (has('k', 'shift') && !had('k', 'shift')) requestDash(app, modal);
   run.prevKeys = new Set(keys);
 
   // 输入方向
@@ -279,7 +343,11 @@ export function updateHill(app, modal, dt) {
     p.dashT -= dt;
     p.x += p.dashX * DASH_SPEED * dt;
     p.y += p.dashY * DASH_SPEED * dt;
-    if (Math.random() < dt * 40) burst(run, p.x, p.y - 16, ['#FFF4DC', '#c9e4a5'], 1, 40);
+    const lg = run.ghosts[run.ghosts.length - 1];
+    if (!lg || Math.hypot(lg.x - p.x, lg.y - p.y) > 14) {
+      run.ghosts.push({ x: p.x, y: p.y, dir: p.dir, t: 0, life: 0.2 });
+    }
+    if (Math.random() < dt * 60) burst(run, p.x, p.y - 16, ['#FFF4DC', '#c9e4a5'], 1, 40);
   } else if (p.moving) {
     p.x += ix * PLAYER_SPEED * dt;
     p.y += iy * PLAYER_SPEED * dt;
@@ -294,6 +362,20 @@ export function updateHill(app, modal, dt) {
   p.hitT = Math.max(0, p.hitT - dt);
   p.iframes = Math.max(0, p.iframes - dt);
   p.dashCd = Math.max(0, p.dashCd - dt);
+  p.dodgeShoutCd = Math.max(0, p.dodgeShoutCd - dt);
+  for (const g of run.ghosts) g.t += dt;
+  run.ghosts = run.ghosts.filter((g) => g.t < g.life);
+
+  // 输入缓冲 + 按住连挥：触屏/键盘都不再“按了没反应”
+  if (p.bufAttack > 0) {
+    p.bufAttack = Math.max(0, p.bufAttack - dt);
+    if (p.atkCd <= 0 && p.dashT <= 0) tryAttack(app, modal);
+  }
+  if (p.bufDash > 0) {
+    p.bufDash = Math.max(0, p.bufDash - dt);
+    if (p.dashCd <= 0 && p.dashT <= 0) tryDash(app, modal);
+  }
+  if ((p.attackHeld || has('j', ' ')) && p.atkCd <= 0 && p.dashT <= 0) tryAttack(app, modal);
 
   // 敌人 AI
   const en = run.enemy;
@@ -302,7 +384,7 @@ export function updateHill(app, modal, dt) {
     en.hitT = Math.max(0, en.hitT - dt);
     if (en.kbx || en.kby) {
       en.x += en.kbx; en.y += en.kby;
-      en.kbx *= 0.72; en.kby *= 0.72;
+      en.kbx *= 0.58; en.kby *= 0.58;
       if (Math.abs(en.kbx) < 0.4) en.kbx = 0;
       if (Math.abs(en.kby) < 0.4) en.kby = 0;
     }
@@ -330,7 +412,7 @@ export function updateHill(app, modal, dt) {
           }
           const dx2 = p.x - en.x;
           const dy2 = p.y - en.y;
-          if (Math.hypot(dx2, dy2) < en.range + 30) hitPlayer(app, modal, run, en);
+          if (Math.hypot(dx2, dy2) < en.range + 18) hitPlayer(app, modal, run, en);
           en.state = 'recover';
           en.stateT = en.recover;
         }
@@ -440,9 +522,12 @@ export function drawHill(app, modal) {
     // 预警圈
     if (en.state === 'windup') {
       const k = 1 - clamp01(en.stateT / en.windup);
+      const R = en.radius + 16 + (1 - k) * 12;
+      ctx.fillStyle = `rgba(232,103,90,${0.04 + 0.11 * k})`;
+      ctx.beginPath(); ctx.arc(en.x, en.y, R, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = `rgba(232,103,90,${0.35 + 0.45 * k})`;
       ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(en.x, en.y, en.radius + 16 + (1 - k) * 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(en.x, en.y, R, 0, Math.PI * 2); ctx.stroke();
       app.pixel('!', en.x, en.y - en.radius * 2.2 - 10, { size: 26, color: '#ffb3a8', align: 'center', baseline: 'middle', stroke: 'rgba(43,35,24,0.85)', strokeWidth: 5 });
     }
     const sc = en.scale * (en.elite ? 1.05 : 1);
@@ -467,12 +552,23 @@ export function drawHill(app, modal) {
     ctx.restore();
   }
 
+  // 闪避残影
+  for (const g of run.ghosts) {
+    const k = clamp01(1 - g.t / g.life);
+    ctx.save();
+    ctx.globalAlpha = 0.34 * k;
+    ctx.translate(g.x, g.y);
+    ctx.scale(1.32 * 0.76, 1.32 * 0.76);
+    try { drawFarmer(app, 0, 0, g.dir, true, 0, false, false); } catch (e) { /* ignore */ }
+    ctx.restore();
+  }
+
   // 玩家
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.beginPath(); ctx.ellipse(p.x, p.y + 6, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
   // 无敌闪白 / 受伤闪红
-  const blink = p.iframes > 0 && Math.floor(t * 18) % 2 === 0;
+  const blink = p.iframes > 0 && p.dashT <= 0 && Math.floor(t * 18) % 2 === 0;
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(1.32 * 0.76, 1.32 * 0.76); // drawFarmer 本身约 1x，放大一点
@@ -561,7 +657,7 @@ export function drawHill(app, modal) {
   }
 
   // 操作提示
-  app.text('WASD / 左摇杆 移动 · J / 空格 挥锄 · K / Shift 闪避', W / 2, 676, { size: 12, weight: 600, color: 'rgba(255,255,255,0.85)', align: 'center', baseline: 'middle', stroke: 'rgba(24,32,24,0.7)', strokeWidth: 3 });
+  app.text('移动 摇杆 / WASD · 按住挥锄 · 闪避朝摇杆方向翻滚（无敌）', W / 2, 676, { size: 12, weight: 600, color: 'rgba(255,255,255,0.85)', align: 'center', baseline: 'middle', stroke: 'rgba(24,32,24,0.7)', strokeWidth: 3 });
 
   // 横幅
   if (run.banner) {
@@ -578,8 +674,9 @@ export function drawHill(app, modal) {
   }
 
   // 底部控件：摇杆 + 挥锄 + 闪避
-  // 摇杆
-  const jx = 84; const jy = 770;
+  // 摇杆（按住时底盘跟随触点，方向盘与手指不再错位）
+  const jx = run.joy.active ? run.joy.ox : 84;
+  const jy = run.joy.active ? run.joy.oy : 770;
   ctx.fillStyle = 'rgba(43,35,24,0.3)';
   ctx.beginPath(); ctx.arc(jx, jy, 48, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,244,220,0.35)';
@@ -593,7 +690,7 @@ export function drawHill(app, modal) {
   ctx.beginPath(); ctx.arc(kx, ky, 22, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = run.joy.active ? '#F2D9A4' : C.paper;
   ctx.beginPath(); ctx.arc(kx, ky, 17, 0, Math.PI * 2); ctx.fill();
-  // 挥锄键
+  // 挥锄键（按下即出招，按住自动连挥）
   const ax = 400; const ay = 762; const ar = 46;
   const aPressed = app.activeHit && app.activeHit.id === 'hill:attack';
   const aCd = p.atkCd > 0;
@@ -604,14 +701,36 @@ export function drawHill(app, modal) {
   ctx.fillStyle = aCd ? '#8a7a66' : C.green;
   ctx.beginPath(); ctx.arc(ax, ay + (aPressed ? 3 : 0), ar - 4, 0, Math.PI * 2); ctx.fill();
   app.pixel('挥锄', ax, ay + (aPressed ? 3 : 0) + 1, { size: 22, color: '#FFF4DC', align: 'center', baseline: 'middle' });
-  app.addHit('hill:attack', ax - ar, ay - ar, ar * 2, ar * 2, () => tryAttack(app, modal), { sound: 'none' });
-  // 闪避键
-  const dx = 300; const dy = 794; const dr = 34;
+  app.addHit('hill:attack', ax - ar, ay - ar + 4, ar * 2, ar * 2, null, {
+    sound: 'none',
+    onDown: () => {
+      if (run && !run.over) run.player.attackHeld = true;
+      requestAttack(app, modal);
+    },
+    onUp: () => { if (run) run.player.attackHeld = false; },
+  });
+  // 闪避键（按下立即翻滚，冷却环显示剩余时间）
+  const dx = 292; const dy = 790; const dr = 38;
   const dCd = p.dashCd > 0;
   ctx.fillStyle = dCd ? '#5a4a3a' : '#7a4a1a';
   ctx.beginPath(); ctx.arc(dx, dy + 4, dr, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = dCd ? '#8a7a66' : C.orange;
   ctx.beginPath(); ctx.arc(dx, dy, dr - 3, 0, Math.PI * 2); ctx.fill();
-  app.pixel('闪避', dx, dy + 1, { size: 16, color: dCd ? '#3a3026' : '#3A2410', align: 'center', baseline: 'middle' });
-  app.addHit('hill:dash', dx - dr, dy - dr, dr * 2, dr * 2, () => tryDash(app, modal), { sound: 'none' });
+  if (dCd) {
+    const ratio = clamp01(p.dashCd / DASH_CD);
+    ctx.strokeStyle = 'rgba(255,244,220,0.28)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(dx, dy, dr - 1, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#FFE9A8';
+    ctx.beginPath(); ctx.arc(dx, dy, dr - 1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - ratio)); ctx.stroke();
+  } else {
+    ctx.strokeStyle = 'rgba(255,233,168,0.65)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(dx, dy, dr + 2, 0, Math.PI * 2); ctx.stroke();
+  }
+  app.pixel('闪避', dx, dy + 1, { size: 17, color: dCd ? '#3a3026' : '#3A2410', align: 'center', baseline: 'middle' });
+  app.addHit('hill:dash', dx - dr - 4, dy - dr - 4, dr * 2 + 8, dr * 2 + 8, null, {
+    sound: 'none',
+    onDown: () => requestDash(app, modal),
+  });
 }

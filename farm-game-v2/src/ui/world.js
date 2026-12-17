@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // v2 溪桥村 · 3/4 斜俯视可操控世界
-// 32px 瓦片、44×34 格世界、8×8 瓦片预渲染 chunk、按落脚点 Y 排序、碰撞网格、A* 寻路
+// 32px 瓦片、44×48 格世界（含 v2.4 河对岸「村外野集」）、8×8 瓦片预渲染 chunk、按落脚点 Y 排序、碰撞网格、A* 寻路
 // ---------------------------------------------------------------------------
 import { C, W, H, FONT_PIXEL } from './framework.js';
 import { drawSprite, fishOverride } from './sprites.js';
@@ -10,9 +10,9 @@ import { getActiveNpcs } from '../core/npcs.js';
 
 export const TS = 32;
 export const COLS = 44;
-export const ROWS = 34;
+export const ROWS = 48;
 export const WORLD_W = COLS * TS; // 1408
-export const WORLD_H = ROWS * TS; // 1088
+export const WORLD_H = ROWS * TS; // 1536
 export const SPAWN = { x: 400, y: 368 };
 const CHUNK = 8;
 
@@ -51,8 +51,8 @@ export const NPC_SPOTS = {
   plaza: { x: 744, y: 566 },     // 公告栏东侧主路上
   house: { x: 304, y: 336 },     // 老屋门前
   workshop: { x: 744, y: 742 },  // 加工坊旁
-  gate: { x: 560, y: 886 },      // 村口牌坊西侧
-  riverside: { x: 436, y: 902 }, // 河埠头（木桥西侧河岸，离村口牌坊远一点）
+  gate: { x: 512, y: 894 },      // 村口牌坊西侧空地（避开牌坊立柱/屋檐遮挡）
+  outside: { x: 696, y: 1286 },  // 村外野集（过木桥往南，黑市摊位前）
   farmgate: { x: 704, y: 478 },  // 农田入口东侧
 };
 
@@ -92,6 +92,8 @@ export function buildWorld() {
   fill(4, 19, 5, 24, TILE.PATH);           // 信用社支路
   fill(35, 19, 37, 24, TILE.PATH);         // 棋牌室支路
   fill(19, 19, 20, 28, TILE.PATH);         // 村口支路
+  fill(19, 32, 20, 37, TILE.PATH);         // 过桥往南 → 村外野集
+  fill(13, 38, 29, 41, TILE.PATH);         // 村外野集小广场
   // 后山空地
   fill(2, 2, 4, 5, TILE.PATH);
   fill(2, 6, 3, 7, TILE.PATH);
@@ -109,12 +111,16 @@ export function buildWorld() {
       }
     }
   }
-  // 河（南侧）
+  // 河（南侧，水急不可涉水；只能走木桥过河出村）
   for (let ty = 29; ty <= 31; ty++) {
-    for (let tx = 2; tx <= 41; tx++) setTile(tx, ty, TILE.WATER);
+    for (let tx = 2; tx <= 41; tx++) {
+      setTile(tx, ty, TILE.WATER);
+      block(tx, ty);
+    }
   }
-  // 木桥
+  // 木桥（可通行）
   fill(18, 29, 21, 31, TILE.BRIDGE);
+  for (let ty = 29; ty <= 31; ty++) for (let tx = 18; tx <= 21; tx++) blocked[I(tx, ty)] = 0;
 
   // 岸边沙地
   const isShore = (x, y) => {
@@ -141,6 +147,9 @@ export function buildWorld() {
   block(20, 16);               // 公告栏
   block(18, 27); block(21, 27); // 牌坊立柱
   block(3, 3);                 // 后山木牌
+  blockRect(24, 38, 25, 39);   // 村外野集 · 黑市摊位
+  blockRect(15, 38, 16, 39);   // 村外野集 · 河鲜摊
+  block(17, 33);               // 野集木牌
   // 锁住的扩展田地不阻挡（只是草地+木牌）
 
   // 树
@@ -151,6 +160,9 @@ export function buildWorld() {
     [14, 26], [16, 27], [24, 27], [26, 24], [31, 24], [40, 19],
     [5, 32], [10, 32], [14, 32], [25, 32], [29, 33], [34, 32], [38, 32], [42, 32],
     [6, 14], [6, 15],
+    // 村外野集（河对岸）
+    [6, 34], [10, 35], [12, 37], [33, 34], [37, 36], [41, 35], [5, 42], [9, 44],
+    [15, 45], [23, 45], [28, 44], [35, 43], [40, 46], [31, 46],
   ];
   const objects = [];
   let trees = 0;
@@ -181,6 +193,11 @@ export function buildWorld() {
     { id: 'gate', type: 'gate', x: 640, y: 896, sortY: 896 },
     { id: 'hill', type: 'hill', x: 112, y: 128, sortY: 128 },
     { id: 'farmsign', type: 'farmsign', x: 596, y: 480, sortY: 480 },
+    // 村外野集（过木桥往南）
+    { id: 'wildsign', type: 'wildsign', x: 574, y: 1062, sortY: 1062 },
+    { id: 'blackstall', type: 'blackstall', x: 784, y: 1272, sortY: 1272 },
+    { id: 'fishstall', type: 'fishstall', x: 512, y: 1276, sortY: 1276 },
+    { id: 'boat', type: 'boat', x: 372, y: 1000, sortY: 1010 },
   );
 
   // 可交互点（x,y 为玩家站立/交互位置；bubble 为气泡锚点）
@@ -873,6 +890,185 @@ function drawHillSign(app, o) {
   px(app, x + 21, y - 51, 3, 9, '#3A2A10');
 }
 
+// ------------------------------ 村外野集（v2.4） -----------------------------
+function drawWildSign(app, o) {
+  const x = o.x;
+  const y = o.y;
+  shadow(app, x, y, 26, 6, 0.22);
+  px(app, x - 3, y - 52, 6, 52, '#5c3d2b');
+  px(app, x - 2, y - 52, 3, 52, '#a9714b');
+  app.fillRoundRect(x - 38, y - 78, 76, 30, 5, '#4a2f20');
+  app.fillRoundRect(x - 35, y - 75, 70, 24, 4, '#d3a66c');
+  pixelText(app, '野集', x - 8, y - 62, 16, '#3A2A10');
+  // 指向南边集市的箭头
+  const ctx = app.ctx;
+  ctx.fillStyle = '#3A2A10';
+  px(app, x + 20, y - 70, 4, 11, '#3A2A10');
+  ctx.beginPath();
+  ctx.moveTo(x + 15, y - 60);
+  ctx.lineTo(x + 29, y - 60);
+  ctx.lineTo(x + 22, y - 52);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawBlackStall(app, o, t) {
+  const x = o.x;
+  const y = o.y;
+  const ctx = app.ctx;
+  shadow(app, x, y + 2, 74, 15, 0.28);
+  // 支杆
+  for (const dx of [-60, 58]) {
+    px(app, x + dx - 3, y - 104, 6, 104, '#3f2c20');
+    px(app, x + dx - 3, y - 104, 2, 104, '#6b5038');
+  }
+  // 深色篷布（暗紫 + 墨绿条纹）
+  for (let i = 0; i < 6; i++) {
+    px(app, x - 72 + i * 24, y - 124, 23, 26, i % 2 === 0 ? '#3a3348' : '#463d58');
+  }
+  for (let i = 0; i < 6; i++) {
+    // 垂边三角
+    ctx.fillStyle = i % 2 === 0 ? '#3a3348' : '#463d58';
+    ctx.beginPath();
+    ctx.moveTo(x - 72 + i * 24, y - 98);
+    ctx.lineTo(x - 49 + i * 24, y - 98);
+    ctx.lineTo(x - 60.5 + i * 24, y - 86);
+    ctx.closePath();
+    ctx.fill();
+  }
+  app.fillRoundRect(x - 76, y - 130, 152, 8, 4, '#2b2538');
+  app.fillRoundRect(x - 76, y - 130, 152, 3, 1.5, '#5a4f70');
+  // 篷下暗影
+  px(app, x - 56, y - 96, 112, 8, 'rgba(20,16,28,0.28)');
+  // 柜台
+  app.fillRoundRect(x - 58, y - 50, 116, 48, 5, '#4a3528');
+  app.fillRoundRect(x - 58, y - 50, 116, 10, 4, '#6b4f36');
+  app.fillRoundRect(x - 54, y - 38, 108, 32, 4, '#59402f');
+  px(app, x - 54, y - 25, 108, 2.5, '#3a2a1e');
+  // 柜台上的货：木箱、酒瓶、子弹盒、油灯
+  app.fillRoundRect(x - 48, y - 68, 30, 18, 3, '#6b5540');
+  px(app, x - 48, y - 60, 30, 2, '#3a2c20');
+  px(app, x - 34, y - 68, 2, 18, '#3a2c20');
+  // 金子弹盒
+  app.fillRoundRect(x - 12, y - 62, 24, 12, 3, '#2f2a2a');
+  px(app, x - 9, y - 59, 4, 6, '#F2B441');
+  px(app, x - 3, y - 59, 4, 6, '#F2B441');
+  px(app, x + 3, y - 59, 4, 6, '#F2B441');
+  // 酒瓶
+  app.fillRoundRect(x + 18, y - 72, 9, 22, 3, '#5a7a52');
+  px(app, x + 21, y - 78, 3, 8, '#5a7a52');
+  px(app, x + 19, y - 66, 7, 5, '#c9bca4');
+  // 油灯（呼吸光）
+  const glow = 0.65 + 0.25 * Math.sin(t * 3.2 + x);
+  ctx.fillStyle = `rgba(242,180,65,${0.22 * glow})`;
+  ctx.beginPath(); ctx.arc(x + 46, y - 66, 18, 0, Math.PI * 2); ctx.fill();
+  px(app, x + 44, y - 70, 4, 14, '#3a2c20');
+  circle(app, x + 46, y - 74, 5, '#F2B441');
+  circle(app, x + 45, y - 75, 2, '#FFF4DC');
+  // 柜台前堆的货箱与麻袋
+  app.fillRoundRect(x - 74, y - 28, 22, 26, 3, '#5a4534');
+  px(app, x - 74, y - 16, 22, 2, '#3a2c20');
+  app.fillRoundRect(x + 54, y - 22, 20, 20, 6, '#8a7a58');
+  px(app, x + 58, y - 16, 12, 2, '#6b5c40');
+  // 棚顶小招牌（挂个铜铃）
+  px(app, x - 2, y - 104, 4, 18, '#2b2538');
+  circle(app, x, y - 84, 5, '#c9a24a');
+  circle(app, x - 1, y - 85, 2, '#fff0b8');
+}
+
+function drawFishStall(app, o, t) {
+  const x = o.x;
+  const y = o.y;
+  const ctx = app.ctx;
+  shadow(app, x, y + 2, 58, 12, 0.22);
+  for (const dx of [-48, 46]) {
+    px(app, x + dx - 3, y - 88, 6, 88, '#6b4a2e');
+    px(app, x + dx - 3, y - 88, 2, 88, '#a9714b');
+  }
+  // 蓝白条纹布棚
+  for (let i = 0; i < 6; i++) {
+    px(app, x - 58 + i * 19, y - 106, 18, 20, i % 2 === 0 ? '#4f8fa0' : '#efe6d2');
+  }
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#4f8fa0' : '#efe6d2';
+    ctx.beginPath();
+    ctx.moveTo(x - 58 + i * 19, y - 86);
+    ctx.lineTo(x - 39 + i * 19, y - 86);
+    ctx.lineTo(x - 48.5 + i * 19, y - 76);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // 摊桌
+  app.fillRoundRect(x - 46, y - 40, 92, 40, 4, '#7a5a3c');
+  app.fillRoundRect(x - 46, y - 40, 92, 9, 3, '#9a744e');
+  // 碎冰与鱼
+  app.fillRoundRect(x - 38, y - 48, 76, 12, 4, '#d8edf2');
+  for (let i = 0; i < 4; i++) {
+    const fx = x - 30 + i * 18;
+    const fy = y - 48 + (i % 2) * 2;
+    ctx.fillStyle = i % 2 === 0 ? '#7fa8b8' : '#c9a27a';
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, 9, 4, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    px(app, fx + 7, fy - 3, 4, 6, '#5a7f8c');
+    circle(app, fx - 5, fy - 1, 1.2, '#2b3038');
+  }
+  // 挂着的鱼干
+  px(app, x - 32, y - 86, 2, 14, '#6b5540');
+  px(app, x - 6, y - 86, 2, 18, '#6b5540');
+  ctx.fillStyle = '#b88a56';
+  ctx.beginPath(); ctx.ellipse(x - 31, y - 66, 4, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x - 5, y - 62, 4, 10, 0, 0, Math.PI * 2); ctx.fill();
+  // 木箱
+  app.fillRoundRect(x + 36, y - 22, 18, 20, 3, '#5a4534');
+  px(app, x + 36, y - 12, 18, 2, '#3a2c20');
+  // 木牌
+  app.fillRoundRect(x - 19, y - 96, 38, 18, 4, '#4a2f20');
+  app.fillRoundRect(x - 17, y - 94, 34, 14, 3, '#d3a66c');
+  pixelText(app, '河鲜', x, y - 87, 11, '#3A2A10');
+}
+
+function drawBoat(app, o, t) {
+  const x = o.x;
+  const y = o.y + Math.sin(t * 1.3 + o.x) * 1.6;
+  const ctx = app.ctx;
+  ctx.fillStyle = 'rgba(30,52,60,0.25)';
+  ctx.beginPath(); ctx.ellipse(x, y + 8, 46, 9, 0, 0, Math.PI * 2); ctx.fill();
+  // 乌篷
+  ctx.fillStyle = '#4a3a2c';
+  ctx.beginPath();
+  ctx.moveTo(x - 22, y - 12);
+  ctx.quadraticCurveTo(x, y - 34, x + 22, y - 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#6b5540';
+  ctx.beginPath();
+  ctx.moveTo(x - 16, y - 12);
+  ctx.quadraticCurveTo(x, y - 28, x + 16, y - 12);
+  ctx.closePath();
+  ctx.fill();
+  // 船身
+  ctx.fillStyle = '#7a4c33';
+  ctx.beginPath();
+  ctx.moveTo(x - 46, y - 10);
+  ctx.quadraticCurveTo(x - 38, y + 10, x, y + 10);
+  ctx.quadraticCurveTo(x + 38, y + 10, x + 48, y - 10);
+  ctx.lineTo(x + 34, y - 6);
+  ctx.lineTo(x - 34, y - 6);
+  ctx.closePath();
+  ctx.fill();
+  px(app, x - 36, y - 8, 72, 3, '#a9714b');
+  ctx.strokeStyle = 'rgba(58,42,30,0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x - 30, y - 2); ctx.lineTo(x + 32, y - 2); ctx.stroke();
+  // 船桨
+  ctx.strokeStyle = '#c98a5c';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 18, y - 16); ctx.lineTo(x + 44, y + 6); ctx.stroke();
+  ctx.fillStyle = '#c98a5c';
+  ctx.beginPath(); ctx.ellipse(x + 46, y + 8, 6, 3, 0.7, 0, Math.PI * 2); ctx.fill();
+}
+
 function drawTree(app, o, t) {
   const x = o.x;
   const y = o.y;
@@ -1282,6 +1478,10 @@ function drawObject(app, o, t, state) {
     case 'board': drawBoard(app, o); break;
     case 'gate': drawGate(app, o); break;
     case 'hill': drawHillSign(app, o); break;
+    case 'wildsign': drawWildSign(app, o); break;
+    case 'blackstall': drawBlackStall(app, o, t); break;
+    case 'fishstall': drawFishStall(app, o, t); break;
+    case 'boat': drawBoat(app, o, t); break;
     default: break;
   }
 }

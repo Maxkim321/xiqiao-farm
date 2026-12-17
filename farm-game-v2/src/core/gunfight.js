@@ -19,7 +19,7 @@ export function canStartGunfight(state) {
   const info = getBlackLoanInfo(state);
   if (!info.active || !info.collectorOut) return { ok: false, reason: '讨债人不在场' };
   const gun = getActiveGun(state);
-  if (!gun) return { ok: false, reason: '还没有枪，去河埠头黑市买一把' };
+  if (!gun) return { ok: false, reason: '还没有枪，去村外野集黑市买一把' };
   if ((state.guns?.ammo || 0) < 1) return { ok: false, reason: '没有子弹了，去黑市买点子弹' };
   return { ok: true, gun, info };
 }

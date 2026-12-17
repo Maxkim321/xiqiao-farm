@@ -6,7 +6,7 @@
 export const GAME = {
   title: '溪桥小农庄',
   subtitle: '慢生活农场物语',
-  version: '2.3.0',
+  version: '2.4.0',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
   maxPlots: 20,
@@ -444,11 +444,12 @@ export const REGIONS = {
 
 // 后山实操（亲自上山）战斗参数：每只敌人的走位/出手节奏；数值放在这里方便调手感
 export const HILL_COMBAT = {
-  slime: { speed: 46, range: 40, windup: 0.55, recover: 0.85, radius: 22, scale: 1.8, lunge: 0 },
-  mouse: { speed: 88, range: 36, windup: 0.42, recover: 0.65, radius: 18, scale: 1.8, lunge: 0 },
-  boar: { speed: 64, range: 48, windup: 0.52, recover: 0.95, radius: 28, scale: 2.1, lunge: 90 },
-  sprite: { speed: 72, range: 42, windup: 0.44, recover: 0.8, radius: 20, scale: 1.9, lunge: 0 },
-  boar_king: { speed: 60, range: 56, windup: 0.5, recover: 0.9, radius: 36, scale: 2.6, lunge: 120 },
+  // v2.4 手感调整：前摇拉长到 0.55–0.68s 给足观察/翻滚窗口，冲撞距离收短，失误不再像「被吸过去」
+  slime: { speed: 44, range: 42, windup: 0.62, recover: 0.85, radius: 22, scale: 1.8, lunge: 0 },
+  mouse: { speed: 86, range: 36, windup: 0.55, recover: 0.68, radius: 18, scale: 1.8, lunge: 0 },
+  boar: { speed: 62, range: 48, windup: 0.66, recover: 0.98, radius: 26, scale: 2.1, lunge: 78 },
+  sprite: { speed: 70, range: 42, windup: 0.58, recover: 0.84, radius: 20, scale: 1.9, lunge: 0 },
+  boar_king: { speed: 58, range: 56, windup: 0.68, recover: 0.95, radius: 36, scale: 2.6, lunge: 104 },
 };
 
 // ------------------------------ 押注 / 棋牌室 -------------------------------
@@ -544,8 +545,8 @@ export const NPC_DEFS = {
   },
   blackMarket: {
     id: 'blackMarket', name: '灰帽商人', role: '黑市', modal: 'blackmarket',
-    spots: ['riverside'],
-    greeting: '河埠头风大，灰帽哥只认金币，不问来路。',
+    spots: ['outside'],
+    greeting: '河对岸野集风大，灰帽哥只认金币，不问来路。',
   },
   collector: {
     id: 'collector', name: '讨债人', role: '收债', modal: 'collector',
@@ -564,7 +565,7 @@ export const MERCHANT_STOCK = [
   { id: 'seed_cloudrice', kind: 'seed', refId: 'cloudrice', name: '云稻种子 ×1', qty: 1, price: 150, base: 180, limit: 1, desc: '后山才有的稀罕稻种，老赵偶尔能收到。' },
 ];
 
-// 黑市：灰帽商人（河埠头）——黑市借贷、黑市收购、黑市尖货
+// 黑市：灰帽商人（村外野集，过木桥往南）——黑市借贷、黑市收购、黑市尖货
 export const BLACK_MARKET = {
   loans: [
     { id: 'small', name: '小笔周转', amount: 300, feeRate: 0.20, days: 3, desc: '借 300，3 天后还 360。' },

@@ -7,10 +7,10 @@
 > **原生 Canvas 2D + 原生 ES Modules，零依赖、零构建、零外部美术/音频资源**（像素画、UI、音效、BGM 全部由代码生成）。
 > 目标平台是微信小游戏（当前为浏览器可玩原型，尚未接 `wx.*` 适配层）。
 
-![version](https://img.shields.io/badge/version-2.3.0-2f6b4f)
+![version](https://img.shields.io/badge/version-2.4.0-2f6b4f)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![dependencies](https://img.shields.io/badge/dependencies-0-success)
-![tests](https://img.shields.io/badge/tests-349%20assertions%20passed-2f6b4f)
+![tests](https://img.shields.io/badge/tests-351%20assertions%20passed-2f6b4f)
 ![tech](https://img.shields.io/badge/JavaScript-ES%20Modules%20%2B%20Canvas%202D-f7df1e?logo=javascript&logoColor=black)
 ![deploy](https://github.com/Maxkim321/xiqiao-farm/actions/workflows/deploy.yml/badge.svg)
 ![ci](https://github.com/Maxkim321/xiqiao-farm/actions/workflows/ci.yml/badge.svg)
@@ -45,18 +45,19 @@
 
 「溪桥小农庄」是一个从「种田 + 还贷」出发、逐步长出来的休闲经营小游戏。爷爷留下 6 块田、一口鱼塘和一张 **3000 金币的创业贷**（第 7/14/21 天分三期还 500/1000/1500）；还清之后不是结束，而是**长期经营的开始**：开垦南坡新田、买农机、换货车、冲五星庄园评级。
 
-它同时也是一个**个人独立完成、从调研 → 设计 → 实现 → 数值验证 → 试玩反馈迭代**的完整项目：仓库里保留了最初的设计调研文档、迭代至今的代码（v1 原型 → v2.3）和一套包含 349 项断言、不依赖浏览器的核心逻辑测试 + 数值模拟器。
+它同时也是一个**个人独立完成、从调研 → 设计 → 实现 → 数值验证 → 试玩反馈迭代**的完整项目：仓库里保留了最初的设计调研文档、迭代至今的代码（v1 原型 → v2.4）和一套包含 351 项断言、不依赖浏览器的核心逻辑测试 + 数值模拟器。
 
 **为了面试/展示，这个项目最值得聊的几点：**
 
-- **不借助任何游戏引擎**，用原生 Canvas 2D 手写了 2.5D 可操控世界：44×34 瓦片地图、8×8 分块预渲染、按落脚点 Y 排序、碰撞网格、A* 点地寻路、摇杆 + 点地 + A 键三套输入。
+- **不借助任何游戏引擎**，用原生 Canvas 2D 手写了 2.5D 可操控世界：44×48 瓦片地图（过木桥可出村到河对岸野集）、8×8 分块预渲染、按落脚点 Y 排序、碰撞网格、A* 点地寻路、摇杆 + 点地 + A 键三套输入。
 - **伪 3D 公路驾驶小游戏**（Super Scaler 思路）：自己推导投影、弯道、路旁景物、障碍碰撞、到站卸货与结算。
 - **有深度的钓鱼与种田系统**：抛竿蓄力/水深/饵料 → 假口与真口 → 提竿窗口 → 绿带收线；稻鱼共生、轮作、节气、加工、送货、村誉。
 - **概率透明、可验证的棋牌室**（仅内部体验）：21 点、骰宝、押庄闲全部按主流规则与公开概率实现，测试里用 4–6 万局模拟校验 RTP。
 - **程序化 WebAudio**：无音频文件，纯代码合成音效与 4 首循环 BGM，按村庄 / 棋牌室 / 公路驾驶场景自动交叉淡入淡出。
-- **有生命力的村庄与 NPC**：行商老赵每天换落脚点卖特供、流动棋牌车每 3 天来一次摆「鱼群转盘」、河埠头常驻灰帽商人的黑市（高价收货 / 尖货 / 黑市借贷）；借了黑贷不还，讨债人会真的在到期日堵在农田口，逾期后每晚上门抢金币、踩田、扣村誉。
-- **后山双模式**：可以「亲自上山」——摇杆走位、挥锄、闪避连打 3 只（通关金币/经验 +10%）；也可以「快速远征」自动回合，几秒出结果。
+- **有生命力的村庄与 NPC**：行商老赵每天换落脚点卖特供、流动棋牌车每 3 天来一次摆「鱼群转盘」、住在村外野集的灰帽商人黑市（过木桥往南：高价收货 / 尖货 / 黑市借贷 / 军火）；借了黑贷不还，讨债人会真的在到期日堵在农田口，逾期后每晚上门抢金币、踩田、扣村誉。
+- **后山双模式**：可以「亲自上山」——摇杆走位、按住挥锄、朝摇杆方向翻滚闪避（无敌帧 + 残影）连打 3 只（通关金币/经验 +10%）；也可以「快速远征」自动回合，几秒出结果。
 - **黑市军火与村口枪战（v2.3）**：黑市卖三把枪和三档子弹；讨债人上门时可以「拔枪硬刚」进入黄昏掩体射击小游戏——点露头的敌人开枪、在敌人抬手红圈/瞄准线时点「躲避」、打空弹匣自动换弹；赢了欠款减半 + 宽限 2 天，输了被抢 10% 金币。
+- **能真正出村的地图（v2.4）**：世界扩到 44×48 格，出村口牌坊过木桥就是河对岸的「村外野集」（木牌、河鲜摊、乌篷船、黑市摊位）；来客留在村里，黑市搬到村外，河水不可涉水、只能走木桥。
 - **工程结构清晰**：核心逻辑（`src/core/`）纯函数、无 DOM 依赖，可直接用 Node 跑测试；`data.js` 数据驱动；`core/` 按职责拆成 `actions / cards / npcs / hill / loot / ledger / state / rng`，相互不循环依赖；UI 是自研的 Canvas 弹窗/命中区/滚动框架。
 
 ---
@@ -92,7 +93,7 @@
 
 <table>
 <tr>
-  <td align="center"><img src="docs/screenshots/16-world-npcs.png" width="100%" /><br/><sub><b>村口的来客</b>：河埠头灰帽商人 + 每 3 天开来的流动棋牌车</sub></td>
+  <td align="center"><img src="docs/screenshots/16-world-npcs.png" width="100%" /><br/><sub><b>村口的来客</b>：每 3 天开来的流动棋牌车（黑市已迁到村外野集）</sub></td>
   <td align="center"><img src="docs/screenshots/17-merchant.png" width="100%" /><br/><sub><b>行商老赵</b>：每天换落脚点，3 样特供每日刷新</sub></td>
   <td align="center"><img src="docs/screenshots/18-wheel.png" width="100%" /><br/><sub><b>鱼群转盘</b>：流动棋牌车专属，20 格 · 每日 5 次</sub></td>
 </tr>
@@ -121,7 +122,19 @@
 <tr>
   <td align="center"><img src="docs/screenshots/28-gunfight-win.png" width="100%" /><br/><sub><b>枪战胜利</b>：欠款减半（360 → 180）并宽限 2 天</sub></td>
   <td align="center"><img src="docs/screenshots/18-wheel.png" width="100%" /><br/><sub><b>流动棋牌车 · 鱼群转盘</b>（v2.2）</sub></td>
-  <td align="center"><img src="docs/screenshots/23-hill-fight.png" width="100%" /><br/><sub><b>后山实操</b>（v2.2）</sub></td>
+  <td align="center"><img src="docs/screenshots/23-hill-fight.png" width="100%" /><br/><sub><b>后山实操</b>（v2.2；按钮/提示已随 v2.4 更新）</sub></td>
+</tr>
+</table>
+
+<br/>
+
+**v2.4 新增：过桥出村 / 村外野集黑市 / 后山闪避重做**
+
+<table>
+<tr>
+  <td align="center"><img src="docs/screenshots/29-outskirts-market.png" width="100%" /><br/><sub><b>村外野集</b>：过木桥往南，河鲜摊、乌篷船与灰帽商人的黑市摊位</sub></td>
+  <td align="center"><img src="docs/screenshots/30-bridge-exit.png" width="100%" /><br/><sub><b>真正能出村</b>：出村口牌坊过木桥 → 野集；河水不可涉水</sub></td>
+  <td align="center"><img src="docs/screenshots/31-hill-dodge.png" width="100%" /><br/><sub><b>后山手感重做</b>：闪避沿摇杆方向翻滚，带残影、无敌帧与冷却环</sub></td>
 </tr>
 </table>
 
@@ -133,7 +146,7 @@
 
 ### 1. 可操控的溪桥村
 
-- **3/4 斜俯视世界**：44×34 瓦片（32px），老屋、农田、鱼塘木栈道、公告栏、加工坊、送货站、农机店、信用社、棋牌室、村口牌坊、后山，一屏能走完；南边还有河与木桥。
+- **3/4 斜俯视世界**：44×48 瓦片（32px），老屋、农田、鱼塘木栈道、公告栏、加工坊、送货站、农机店、信用社、棋牌室、村口牌坊、后山；出村口牌坊过木桥，往南就是河对岸的「村外野集」（木牌、河鲜摊、乌篷船、黑市摊位）。河水不可涉水，过河只能走木桥。
 - **走位与互动**：左下虚拟摇杆 / 键盘 WASD·方向键 / 点击地面自动寻路；靠近目标时右下大按钮自动切换动作（播种/浇水/收获/查看/出车……），也可点带气泡的建筑自动走过去互动。
 - **三轮车 / 小货车 / 冷链小卡**：靠近可上车，村内移速 112 → 188/230/260；接单后车旁/村口/送货站可「出发送货」。
 
@@ -190,7 +203,7 @@
 
 - **行商老赵（移动商人）**：第 2 天起每天来村里，在 公告栏旁 / 老屋前 / 加工坊旁 三个落脚点之间轮换；卖 3 样每日特供（种子 / 饵料，较市价约 8 折，有限购），库存每天刷新、按日期种子确定性生成。
 - **流动棋牌车（移动棋牌室）**：每 3 天开进村口（第 3/6/9… 天），只摆一台「鱼群转盘」：20 格鱼篓（空网×2、×0.2×7、×0.5×5、×1×3、×2×2、鱼王×8×1），押 10/50/100/200，每天限转 5 次；实测 RTP 恰好 94.5%，带旋转动画、命中音效与粒子。
-- **灰帽商人（黑市，常驻河埠头）**：
+- **灰帽商人（黑市，常驻村外野集 · 过木桥往南）**：
   - **黑市借贷**：300 / 800 / 1500 三档，3–4 天后到期，费率 20%–30%（借 300 还 360 等）；同一时间只能有一笔。
   - **今日黑市收购**：每天 2 种货，价格 = 市价 × 1.3，每种每天最多收 5 份。
   - **黑市尖货**：45 金的「神秘种子袋」（随机草莓/南瓜/星莓/云稻/小麦种子）与 68 金的「秘制饵料包」（虾米饵×2 + 玉米饵×2）。
@@ -210,8 +223,9 @@
 走进村西北角的后山木牌后，先选玩法（两种模式共用每日远征次数与便当）：
 
 - **亲自上山 · 实操**（`src/core/hill.js` + `src/ui/hill.js`）：
-  - 林间空地动作小游戏：WASD / 左下摇杆走位，J / 空格或右下大按钮「挥锄」，K / Shift 或「闪避」短冲（带无敌帧）。
-  - 3 只敌人依次来袭（史莱姆 / 田鼠 / 野猪 / 迷雾精灵，12% 概率第 3 只是精英野猪王）；敌人会追击、停下抬手（红圈 + 感叹号预警）再出手，野猪类出手带冲撞距离；受击有击退、无敌帧、屏震与飘字。
+  - 林间空地动作小游戏：WASD / 左下摇杆走位，J / 空格或右下大按钮「挥锄」（按下即出招，可按住连挥，带 0.18s 输入缓冲），K / Shift 或「闪避」翻滚。
+  - **闪避重做（v2.4）**：沿摇杆/键盘方向翻滚；没推方向时自动朝远离敌人的方向翻滚（不会再原地闪进敌人怀里）；0.17s 翻滚 + 0.31s 无敌帧 + 残影，冷却 0.62s，按钮上有冷却环；翻滚穿招会弹出「闪开！」。摇杆按住时底盘跟随触点，不再与手指错位。
+  - 3 只敌人依次来袭（史莱姆 / 田鼠 / 野猪 / 迷雾精灵，12% 概率第 3 只是精英野猪王）；敌人会追击、停下抬手（红圈 + 感叹号 + 前方危险区预警，前摇 0.55–0.68 秒，更好读）再出手，野猪类出手带冲撞距离（已收短）；挥锄有 140px 内前方辅助瞄准，受击有轻击退（连挥不会把敌人打飞）、无敌帧、屏震与飘字。
   - 通关（3 只全打败）金币与经验 **+10%**；中途撤退或被击倒会保留已击败敌人的战利品（与自动模式一致），掉落表共用 `src/core/loot.js`。
 - **快速远征 · 自动**：保留原自动回合战斗（最多 8 回合一场），适合每天顺手刷两次。
 - 两种模式的结果都进入同一个「归来」面板（`drawExpResult`），按 `manual` 标记显示「亲自上山」与 +10% 奖励。
@@ -231,7 +245,7 @@
 | 走路 | WASD / 方向键，或点击地面自动寻路 | 左下虚拟摇杆，或点地面/田块/建筑自动走过去 |
 | 互动 | E / 空格 / Enter（或点击带气泡的目标） | 右下绿色大按钮（随焦点变为 播种/浇水/收获/查看/出车…） |
 | 驾驶转向 | A / D 或 ← / → | 按住底部「◀ 左」「右 ▶」 |
-| 后山实操 | WASD 移动 · J / 空格 挥锄 · K / Shift 闪避 | 左下摇杆移动 · 右下「挥锄」「闪避」按钮 |
+| 后山实操 | WASD 移动 · 按住 J / 空格 挥锄 · K / Shift 翻滚闪避 | 左下摇杆移动 · 按住「挥锄」连挥 · 「闪避」朝摇杆方向翻滚 |
 | 村口枪战 | 1 / 2 / 3 开枪 · 空格 / Shift 躲避 | 点露头敌人开枪 · 右下「躲避」按钮 |
 | 来客 / 建筑互动 | E / 空格 / Enter，或直接点击 | 右下 A 键，或点击 NPC / 建筑气泡自动走过去 |
 | 菜单 / 关闭 | 右上 ⚙ 设置；面板右上 × 关闭 | 同左 |
@@ -245,12 +259,12 @@
 环境要求：任意现代浏览器（Chrome / Edge / Safari / Firefox）；运行测试需要 Node.js 18+；字体子集化脚本需要 Python 3 + `fonttools` + `brotli`（可选，仅在修改文案后重新生成字体时需要）。
 
 ```bash
-# 1. 启动 v2.3 原型（无构建、无依赖安装）
+# 1. 启动 v2.4 原型（无构建、无依赖安装）
 cd farm-game-v2
 python -m http.server 5174
 # 浏览器打开 http://127.0.0.1:5174/
 
-# 2. 核心逻辑测试（349 项断言，固定随机种子，结果完全可复现）
+# 2. 核心逻辑测试（351 项断言，固定随机种子，结果完全可复现）
 node scripts/smoke_v2.mjs
 
 # 3. 数值模拟：300 局「只种田不押注」的 21 天承包挑战
@@ -265,7 +279,7 @@ python scripts/subset_fonts.py
 - 手机体验：桌面浏览器打开后把窗口调窄，或打开 DevTools 手机模式（建议 390×844）。
 - 早期 v1 原型在 `farm-game/`，仍可独立运行（`cd farm-game && python -m http.server 5173`）。
 
-**字体源文件**：仓库已包含子集化后的 `public/fonts/*.woff2`（约 45KB + 264KB）。若需重新子集化，请自行下载源字体放到 `farm-game-v2/fonts_src/`（该目录不入库）：
+**字体源文件**：仓库已包含子集化后的 `public/fonts/*.woff2`（约 49KB + 287KB）。若需重新子集化，请自行下载源字体放到 `farm-game-v2/fonts_src/`（该目录不入库）：
 
 - Fusion Pixel 12px proportional zh_hans（OFL 1.1）→ `fonts_src/fusion12/fusion-pixel-12px-proportional-zh_hans.ttf.woff2`
 - LXGW WenKai Regular（OFL 1.1）→ `fonts_src/LXGWWenKai-Regular.ttf`
@@ -289,7 +303,7 @@ python scripts/subset_fonts.py
 │      │                                                                                 │
 │  src/ui/   ── 表现层（Canvas 2D / Pointer Events / WebAudio）                          │
 │    app.js          主循环、标题、世界输入、HUD、弹窗栈、场景 BGM 切换                   │
-│    world.js        3/4 斜俯视村庄：建图、分块预渲染、碰撞、A*、绘制                     │
+│    world.js        3/4 斜俯视世界（含村外野集）：建图、分块、碰撞、A*、绘制              │
 │    drive.js        出村送货伪 3D 公路驾驶（全屏弹窗 + 自己的 update/draw）               │
 │    panels_core.js  引导/手册/农田总览/农机店/播种/鱼塘/订单/送货/老屋/加工/仓库/银行…    │
 │    panels_play.js  棋牌室大厅 / 21 点 / 骰宝 / 押庄闲 / 钓鱼 / 远征模式选择 + 粒子特效   │
@@ -345,11 +359,11 @@ python scripts/subset_fonts.py
 
 - **数据与逻辑分离**：`data.js` 定义 `NPC_DEFS`（名字/落脚点/刷新周期）、`MERCHANT_STOCK`、`BLACK_MARKET`（贷款档位、逾期费率、收购加成、尖货）、`HILL_COMBAT`（每只敌人的移速/抬手/恢复/半径）；`core/npcs.js` 只做排期、确定性特供、黑市买卖与黑贷逾期计算，不碰任何坐标或 Canvas。`ui/world.js` 的 `NPC_SPOTS` 才把 spot 名字映射成坐标，`ui/npc_panels.js` 只负责画弹窗。
 - **无循环依赖的核心分层**：把 `ok/fail/addCoins/addXp/discover` 抽到 `core/ledger.js`，敌人掉落抽到 `core/loot.js`（自动远征与亲自上山共用），`actions.js` 只单向依赖它们与 `npcs.js`（过夜时调用 `processBlackLoanNight`），`hill.js` 单向依赖 `actions.js` 的便当/属性计算。
-- **后山实操手感**：游戏循环完全复用 `app.update(dt)`；在 `App.handleWorldDown/Move/Up` 中把 hill 弹窗的指针事件转交给 `ui/hill.js`（左半屏按下进入虚拟摇杆，其余点击走通用命中区），键盘 WASD + J/K 与触屏操作并存；挥锄用「朝向 + 距离 + 扇形点积」判定，敌人用 `chase → windup（红圈预警）→ 出手/冲撞 → recover` 状态机。
+- **后山实操手感（v2.2 → v2.4 重做）**：游戏循环完全复用 `app.update(dt)`；在 `App.handleWorldDown/Move/Up` 中把 hill 弹窗的指针事件转交给 `ui/hill.js`（左半屏按下进入虚拟摇杆，其余点击走通用命中区），键盘 WASD + J/K 与触屏操作并存；挥锄用「朝向 + 距离 + 扇形点积」判定，敌人用 `chase → windup（红圈预警）→ 出手/冲撞 → recover` 状态机。v2.4 针对试玩反馈重做响应：用 `addHit` 的 `onDown/onUp` 让挥锄/闪避按下即触发（不再等 pointerup），加 0.18s 攻击缓冲与按住连挥；闪避方向改为「摇杆方向优先，否则远离敌人」，0.62s 冷却 + 残影 + 冷却环；前摇数据全部收进 `HILL_COMBAT`；击退衰减调轻以支持连段。
 
 **5）字体与视觉**
 
-- 标题/按钮/数字用 Fusion Pixel 12px，正文用 LXGW WenKai；`scripts/subset_fonts.py` 扫描 `src/**/*.js` 与 `index.html` 中出现的全部字符（当前 1323 个），用 `fonttools` 子集化为 woff2。
+- 标题/按钮/数字用 Fusion Pixel 12px，正文用 LXGW WenKai；`scripts/subset_fonts.py` 扫描 `src/**/*.js` 与 `index.html` 中出现的全部字符（当前 1383 个），用 `fonttools` 子集化为 woff2。
 - 色板、手绘纸片木框面板（3px 深棕描边 + 4px 硬阴影）、按钮、胶囊标签、血条/进度条都收敛在 `framework.js` 的 token 里，改风格只动一处。
 - 所有像素精灵（作物、鱼、道具、宠物、敌人、加工品图标）在 `sprites.js` 用 ASCII 字符画 + 调色表定义；牌面花色用贝塞尔路径画。
 
@@ -358,7 +372,7 @@ python scripts/subset_fonts.py
 ## 工程化与可延展性
 
 - **数据驱动**：`src/core/data.js` 一处维护 8 种作物、8 种鱼、4 件农机、3 辆车、4 个食谱、3 种棋牌规则、6 档庄园评级、15 级等级表、4 位来客排期、行商货单、黑市贷款/收购/尖货、后山战斗参数、贷款产品、天气、每日任务……改数值或加内容通常只改这一个文件。
-- **纯逻辑核心可测试**：`src/core/*` 不引用 `window`/`document`/`canvas`，测试直接 `import` 后在 Node 里跑；`smoke_v2.mjs` 用固定种子接管 `Math.random`，349 项断言每次运行完全一致（约 1 秒内跑完）。
+- **纯逻辑核心可测试**：`src/core/*` 不引用 `window`/`document`/`canvas`，测试直接 `import` 后在 Node 里跑；`smoke_v2.mjs` 用固定种子接管 `Math.random`，351 项断言每次运行完全一致（约 1 秒内跑完）。
 - **数值模拟器**：`scripts/sim.mjs` 用「认真种田但不碰棋牌室」的 bot 跑 300 局 21 天承包挑战，作为改数值后的回归依据。
 - **存档迁移**：`migrateState` 只增不删地补齐新字段（v2.0 单包裹 carry → 数组、旧送货单补目的地、牌桌状态、tools/vehicles/estate、BGM 设置、v2.2 的 merchant/blackmarket/blackloan/daily.wheelSpins、v2.3 的 guns/gunfight 统计等），老存档刷新后直接继续玩。
 - **模块边界**：新增玩法 = 在 `data.js` 加配置 + 在独立 core 模块加纯函数动作 + 在新 UI 模块加 `draw/update` + 在 `app.js` 的 `drawModal/update` 注册一个 case；`drive.js`、`hill.js`、`gunfight.js`、`npcs.js + npc_panels.js` 都是按这个方式新增的，彼此不侵入原有大文件。
@@ -393,13 +407,14 @@ python scripts/subset_fonts.py
 | **v2.0 重制版** | `farm-game-v2/` | 试玩反馈后整体重做：2.5D 可操控村庄、四段式钓鱼、21 点 + 五骰扑克、稻鱼共生/轮作/节气/加工/送货/村誉、字体与 UI 全面升级 |
 | **v2.1** | `farm-game-v2/` | 长期经营（6→20 块地、农机店、车辆、庄园评级 Lv.15）、伪 3D 公路送货小游戏、棋牌室重做（标准 21 点/骰宝/押庄闲 + 动画特效）、一键农活、程序化 BGM、农事手册 |
 | **v2.2** | `farm-game-v2/` | 村庄来客（行商老赵、流动棋牌车 + 鱼群转盘）、黑市（高价收购 / 尖货 / 黑市借贷）与讨债人逾期闹事、后山双模式（亲自上山实操 + 快速远征自动）、`ledger/loot/npcs/hill` 核心分层、Toast 自动折行 |
-| **v2.3（当前）** | `farm-game-v2/` | 黑市军火（猎枪/左轮/半自动步枪 + 子弹）、讨债人「拔枪硬刚」→ 村口枪战掩体射击小游戏（抬手预警/躲避/换弹/子弹消耗；赢：欠款减半 + 宽限 2 天；输：−10% 金币）、`core/gunfight.js + ui/gunfight.js` |
+| **v2.3** | `farm-game-v2/` | 黑市军火（猎枪/左轮/半自动步枪 + 子弹）、讨债人「拔枪硬刚」→ 村口枪战掩体射击小游戏（抬手预警/躲避/换弹/子弹消耗；赢：欠款减半 + 宽限 2 天；输：−10% 金币）、`core/gunfight.js + ui/gunfight.js` |
+| **v2.4（当前）** | `farm-game-v2/` | 世界南扩 44×48：出村口过木桥真正出村到「村外野集」，黑市/摊位/文案迁到村外，河水不可涉水；后山实操手感重做（朝摇杆方向翻滚/无方向自动远离敌人、无敌帧 + 残影 + 冷却环 +「闪开！」、按下即触发 + 输入缓冲 + 按住连挥 + 辅助瞄准、前摇/击退调校） |
 
 文档：
 
 - [docs/悠闲农场小游戏_调研与设计文档.md](docs/悠闲农场小游戏_调研与设计文档.md)：可行性、微信小游戏发布流程与合规、UI/数值/玩法、盈利方式、外部押注游戏研究、v1 实施记录。
-- [docs/v2重设计方案.md](docs/v2重设计方案.md)：v1 诊断、TapTap 2.5D 操控游戏调研、2.5D 方案对比、钓鱼与棋牌重设计、字体/UI 规格、v2.0 / v2.1 / v2.2 / v2.3 实施记录。
-- [farm-game-v2/README.md](farm-game-v2/README.md)：v2.3 的详细玩法、调参入口与开发笔记。
+- [docs/v2重设计方案.md](docs/v2重设计方案.md)：v1 诊断、TapTap 2.5D 操控游戏调研、2.5D 方案对比、钓鱼与棋牌重设计、字体/UI 规格、v2.0 / v2.1 / v2.2 / v2.3 / v2.4 实施记录。
+- [farm-game-v2/README.md](farm-game-v2/README.md)：v2.4 的详细玩法、调参入口与开发笔记。
 - [docs/screenshots/](docs/screenshots/)：README 所用的全部实测截图。
 
 ---
@@ -424,7 +439,7 @@ python scripts/subset_fonts.py
 │  ├─ v2重设计方案.md
 │  └─ screenshots/               README 展示截图（600×1068）
 ├─ farm-game/                    v0.9 初版原型（保留作迭代对照）
-└─ farm-game-v2/                 v2.3 主项目
+└─ farm-game-v2/                 v2.4 主项目
    ├─ index.html / style.css
    ├─ package.json               serve / test / sim / fonts 脚本
    ├─ public/fonts/              子集化 woff2 + OFL 许可
@@ -433,7 +448,7 @@ python scripts/subset_fonts.py
    │  ├─ core/                   data.js · state.js · actions.js · cards.js · npcs.js · hill.js · gunfight.js · loot.js · ledger.js · rng.js
    │  └─ ui/                     app.js · world.js · drive.js · hill.js · gunfight.js · npc_panels.js · framework.js · sprites.js · audio.js · panels_core.js · panels_play.js
    └─ scripts/
-      ├─ smoke_v2.mjs            349 项核心逻辑断言
+      ├─ smoke_v2.mjs            351 项核心逻辑断言
       ├─ sim.mjs                 300 局 21 天挑战模拟
       └─ subset_fonts.py         扫描源码字符并子集化字体
 ```
@@ -448,12 +463,12 @@ python scripts/subset_fonts.py
 | 驾驶手感 / 关卡密度 | `src/ui/drive.js` → `ensureDrive`（障碍间距与车道）、`updateDrive`（转向/减速/碰撞）、`project`（透视） |
 | 棋牌规则与赔率 | `data.js` → `BLACKJACK`、`SICBO_BETS`、`BACCARAT_BETS`；逻辑在 `actions.js` 的 `bj*/sicbo*/bacStart` 与 `cards.js` |
 | 钓鱼难度与鱼种权重 | `data.js` → `FISH`、`BAITS`、`FISHING_DEPTHS`、`FISH_DIFFICULTY`；收线手感在 `panels_play.js` → `updateFishing` |
-| 地图 / 建筑 / 装饰 / 新田坐标 | `src/ui/world.js` → `buildWorld()`、`getPlotRect()` |
+| 地图 / 建筑 / 装饰 / 新田坐标 | `src/ui/world.js` → `buildWorld()`、`getPlotRect()`（44×48 含河南岸村外野集）、`NPC_SPOTS`（村外野集/黑市站位） |
 | 字体 / 色板 / 按钮风格 | `src/ui/framework.js`；改文案后跑 `scripts/subset_fonts.py` |
 | 背景音乐 | `src/ui/audio.js` → `TRACKS`（每首曲子是 8 分音符事件表） |
 | NPC 排期 / 落脚点 / 行商货单 | `data.js` → `NPC_DEFS`、`MERCHANT_STOCK`；排期函数在 `core/npcs.js`；坐标在 `ui/world.js` → `NPC_SPOTS` |
 | 黑市借贷 / 逾期惩罚 / 收购价 | `data.js` → `BLACK_MARKET`；逻辑在 `core/npcs.js` 的 `blackBorrow/blackRepay/processBlackLoanNight` |
-| 后山实操手感 / 敌人节奏 | `data.js` → `HILL_COMBAT`、`ENEMIES`；逻辑在 `ui/hill.js` 的 `updateHill/tryAttack/tryDash`；结算在 `core/hill.js` |
+| 后山实操手感 / 敌人节奏 | `data.js` → `HILL_COMBAT`、`ENEMIES`；`ui/hill.js` 顶部常量 `PLAYER_SPEED/DASH_SPEED/DASH_TIME/DASH_CD/ATTACK_CD/ATTACK_REACH` 与 `updateHill/tryAttack/tryDash`；结算在 `core/hill.js` |
 | 黑市军火 / 枪战数值与手感 | `data.js` → `GUNS`、`GUNFIGHT`（伤害/弹匣/换弹/敌人血量/抬手时间/赢输奖惩）；动作在 `npcs.js` 的 `buyGun/buyAmmo/selectGun` 与 `core/gunfight.js`；玩法在 `ui/gunfight.js` |
 
 ---
@@ -465,7 +480,7 @@ python scripts/subset_fonts.py
 - 目前是浏览器原型，**尚未接入微信小游戏 `wx.*` 适配层**（`wx.createCanvas`、本地存档、`wx.loadFont` 仅支持本地 TTF 等）；字体在迁移时需改用 TTF 子集。
 - 人物/车辆是程序化像素图形 + 轻微起伏，没有逐帧行走/换向动画。
 - 音效与 BGM 为 WebAudio 实时合成，未提供独立音频文件；不同设备音色会略有差异。
-- 村庄来客目前共 4 位（行商 / 流动棋牌车 / 灰帽商人 / 讨债人），没有好感度或剧情对话；后山实操为单块空地 3 连战，没有多张地图或装备系统；枪战为固定村口场景的掩体射击，没有多场景或换弹动作动画。
+- 村庄来客目前共 4 位（行商 / 流动棋牌车 / 灰帽商人 / 讨债人），没有好感度或剧情对话；后山实操为单块空地 3 连战，没有多张地图或装备系统（v2.4 已重做闪避/按键响应/前摇节奏）；枪战为固定村口场景的掩体射击，没有多场景或换弹动作动画。
 - 暂无云存档、排行榜、社交/好友系统与内购。
 - 数值由脚本模拟 + 浏览器走查验证，尚未经过大规模真人试玩调优。
 

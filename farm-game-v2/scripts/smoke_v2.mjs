@@ -1,4 +1,4 @@
-// v2.3 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
+// v2.4 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
 // 用固定种子接管 Math.random，保证每次运行的断言数/结果完全一致
 import * as A from '../src/core/actions.js';
 import * as N from '../src/core/npcs.js';
@@ -553,6 +553,7 @@ section('村庄来客（行商/流动棋牌车/转盘）');
   let s0 = newGame('challenge');
   assert(!N.getActiveNpcs(s0).some((n) => n.id === 'merchant'), 'day 1 no merchant');
   assert(N.getActiveNpcs(s0).some((n) => n.id === 'blackMarket'), 'day 1 black market is always there');
+  assert(NPC_DEFS.blackMarket.spots[0] === 'outside', 'v2.4 black market moved across the bridge to the outskirts market');
   assert(N.merchantSpotForDay(2) === NPC_DEFS.merchant.spots[0], 'day 2 merchant at first spot');
   assert(N.merchantSpotForDay(3) === NPC_DEFS.merchant.spots[1] && N.merchantSpotForDay(4) === NPC_DEFS.merchant.spots[2], 'merchant rotates spots daily');
   assert(N.merchantSpotForDay(5) === NPC_DEFS.merchant.spots[0], 'merchant spot cycles');
@@ -714,6 +715,7 @@ section('后山实操/快速远征');
   const region = REGIONS.backhill;
   const allIds = new Set([...Object.keys(region.weights), region.eliteId]);
   assert([...allIds].every((id) => ENEMIES[id] && HILL_COMBAT[id]), 'every hill enemy has HILL_COMBAT tuning');
+  assert(Object.values(HILL_COMBAT).every((c) => c.windup >= 0.55), 'v2.4 hill enemies have readable windups (>= 0.55s)');
   for (const id of allIds) {
     const c = HILL_COMBAT[id];
     assert(c.speed > 0 && c.range > 0 && c.windup > 0 && c.recover > 0 && c.radius > 0, `hill combat params valid for ${id}`);
@@ -864,5 +866,5 @@ section('黑市军火/枪战');
 }
 
 // 汇总
-console.log(`\n===== v2.3 测试结果: ${passed} passed, ${failed} failed =====`);
+console.log(`\n===== v2.4 测试结果: ${passed} passed, ${failed} failed =====`);
 process.exit(failed ? 1 : 0);

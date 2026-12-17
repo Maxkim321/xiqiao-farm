@@ -508,7 +508,7 @@ export class App extends Framework {
         if (deliveryCarry(s).length) {
           this.openDriveModal();
         } else {
-          this.toastMsg('村口通向镇上。先去送货站接单装车，再回这儿开车送货吧。', 'info');
+          this.toastMsg('村口通往镇上：去送货站接单装车后回这儿出车；往南过木桥是村外野集，黑市在那儿。', 'info');
           this.sfx.play('click');
         }
         break;

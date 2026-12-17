@@ -261,7 +261,7 @@ export function drawBlackMarket(app, modal) {
   const contentH = 8 + 52 + 12 + loanH + 12 + 30 + offers.length * 78 + 12 + 30 + goods.length * 88 + 12 + 30 + GUN_ORDER.length * 96 + 76 + 36;
   app.sheet(modal, {
     title: '黑市',
-    sub: '灰帽商人 · 河埠头 · 借钱收货，只认金币',
+    sub: '灰帽商人 · 村外野集 · 借钱收货，只认金币',
     scroll: { id: 'bmScroll', contentH },
   }, (bodyY) => {
     let y = bodyY + 8;
@@ -442,7 +442,7 @@ export function drawBlackMarket(app, modal) {
       },
     });
     y += 76;
-    app.text('灰帽哥常驻河埠头（木桥西侧河岸），下雨也摆摊。', W / 2, y + 8, { size: 11.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
+    app.text('灰帽哥常驻村外野集（过木桥往南），下雨也摆摊。', W / 2, y + 8, { size: 11.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
   });
 }
 
@@ -541,7 +541,7 @@ export function drawCollector(app, modal) {
         onClick: () => app.replaceModal({ type: 'gunfight' }),
       });
     } else {
-      app.text(`想硬刚？${gunChk.reason}（黑市在河埠头）`, x + 26, y + 350, { size: 11.5, weight: 600, color: C.muted, baseline: 'middle' });
+      app.text(`想硬刚？${gunChk.reason}（黑市过桥往南）`, x + 26, y + 350, { size: 11.5, weight: 600, color: C.muted, baseline: 'middle' });
     }
   });
 }
