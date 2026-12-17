@@ -602,25 +602,52 @@ export class Framework {
   }
 
   drawToasts() {
+    if (!this.toasts.length) return;
     const ctx = this.ctx;
     const hasModal = !!(this.modals && this.modals.length);
-    let ty = hasModal ? H - 20 - this.toasts.length * 46 : 100;
-    for (const t of this.toasts) {
+    // 长提示自动折行（最多 3 行），避免 Toast 超出屏幕
+    const items = this.toasts.map((t) => {
+      let lines = [String(t.text)];
+      let size = 17;
+      if (this.measure(lines[0], size, 600) > 424) {
+        size = 15;
+        const ls = [];
+        let cur = '';
+        for (const ch of String(t.text)) {
+          if (cur && this.measure(cur + ch, size, 600) > 424) { ls.push(cur); cur = ch; }
+          else cur += ch;
+        }
+        if (cur) ls.push(cur);
+        lines = ls.slice(0, 3);
+      }
+      return { t, lines, size, h: lines.length === 1 ? 40 : 14 + lines.length * 21 };
+    });
+    const totalH = items.reduce((a, it) => a + it.h + 6, 0) - 6;
+    let ty = hasModal ? H - 20 - totalH : 100;
+    for (const it of items) {
+      const t = it.t;
       const fadeIn = Math.min(1, t.t / 0.18);
       const fadeOut = Math.min(1, Math.max(0, (t.duration - t.t) / 0.25));
       const a = Math.min(fadeIn, fadeOut);
-      const w = Math.min(450, this.measure(t.text, 17, 600) + 40);
+      const maxW = Math.max(...it.lines.map((l) => this.measure(l, it.size, 600)));
+      const w = Math.min(456, maxW + 40);
       const x = (W - w) / 2;
       const y = ty - (1 - fadeIn) * 8;
       ctx.save();
       ctx.globalAlpha = a;
       const bg = t.kind === 'error' ? '#8f3129' : t.kind === 'success' ? '#2f5a2a' : t.kind === 'gold' ? '#7a5a1e' : 'rgba(58,42,30,0.9)';
-      const h = 40;
-      this.fillRoundRect(x, y + 3, w, h, 12, 'rgba(0,0,0,0.25)');
-      this.fillRoundRect(x, y, w, h, 12, bg);
-      this.text(t.text, W / 2, y + h / 2 + 1, { size: 17, weight: 600, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+      this.fillRoundRect(x, y + 3, w, it.h, 12, 'rgba(0,0,0,0.25)');
+      this.fillRoundRect(x, y, w, it.h, 12, bg);
+      if (it.lines.length === 1) {
+        this.text(it.lines[0], W / 2, y + it.h / 2 + 1, { size: it.size, weight: 600, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+      } else {
+        const startY = y + (it.h - (it.lines.length - 1) * 21) / 2 + 1;
+        it.lines.forEach((ln, i) => {
+          this.text(ln, W / 2, startY + i * 21, { size: it.size, weight: 600, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+        });
+      }
       ctx.restore();
-      ty += 46;
+      ty += it.h + 6;
     }
   }
 

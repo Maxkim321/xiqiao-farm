@@ -378,6 +378,18 @@ export class Sfx {
         this.tone(440, 0.14, 'square', 0.045);
         this.tone(554, 0.14, 'square', 0.035);
         break;
+      case 'swing':
+        this.tone(340, 0.08, 'triangle', 0.05, 0, 130);
+        this.tone(180, 0.06, 'sine', 0.035, 0.02, 100);
+        break;
+      case 'hitEnemy':
+        this.tone(230, 0.06, 'square', 0.06, 0, 110);
+        this.tone(520, 0.07, 'triangle', 0.05, 0.02, 360);
+        break;
+      case 'playerHurt':
+        this.tone(170, 0.15, 'sawtooth', 0.06, 0, 90);
+        this.tone(90, 0.18, 'square', 0.05, 0.04, 60);
+        break;
       default:
         this.tone(600, 0.05, 'sine', 0.04);
     }

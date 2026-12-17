@@ -6,7 +6,7 @@ import { Sfx } from './audio.js';
 import { drawSprite, FISH_VISUAL, fishOverride } from './sprites.js';
 import {
   buildWorld, drawWorld, findPath, canStand, nearestWalkableTile,
-  getPlotRect, SPAWN, WORLD_W, WORLD_H, TS, COLS, ROWS,
+  getPlotRect, SPAWN, WORLD_W, WORLD_H, TS, COLS, ROWS, NPC_SPOTS,
 } from './world.js';
 import * as A from '../core/actions.js';
 import {
@@ -23,6 +23,9 @@ import {
 import * as P1 from './panels_core.js';
 import * as P2 from './panels_play.js';
 import * as P3 from './drive.js';
+import * as NpcUI from './npc_panels.js';
+import * as HillUI from './hill.js';
+import { getActiveNpcs } from '../core/npcs.js';
 
 const easeOutCubic = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -201,11 +204,23 @@ export class App extends Framework {
       const rect = getPlotRect(s.plots.length);
       list.push({ id: 'expand', label: '扩建', x: rect.cx, y: rect.cy + 30, r: 50, bubble: { x: rect.cx, y: rect.y - 10 }, dynamic: true });
     }
+    // v2.2 村庄来客：行商 / 流动棋牌车 / 灰帽商人 / 讨债人（按当天排期与落脚点）
+    for (const npc of getActiveNpcs(s)) {
+      const spot = NPC_SPOTS[npc.spot] || NPC_SPOTS.plaza;
+      list.push({
+        id: 'npc:' + npc.id, label: npc.name, x: spot.x, y: spot.y + 16, r: 50,
+        bubble: { x: spot.x, y: spot.y - 66 }, npc, dynamic: true,
+      });
+    }
     return list;
   }
 
   handleWorldDown(p, e) {
-    if (this.screen !== 'game' || !this.state || this.topModal()) return false;
+    const topM = this.topModal();
+    if (this.screen === 'game' && this.state && topM && topM.type === 'hill') {
+      return HillUI.onPointerDown(this, topM, p, e) === true;
+    }
+    if (this.screen !== 'game' || !this.state || topM) return false;
     if (this.pickHit(p.x, p.y)) return false;
     if (p.x < 200 && p.y > 610) {
       this.joy.active = true;
@@ -243,6 +258,8 @@ export class App extends Framework {
   }
 
   handleWorldMove(p, e) {
+    const topM = this.topModal();
+    if (topM && topM.type === 'hill') { HillUI.onPointerMove(this, topM, p, e); return; }
     if (!this.joy.active || e.pointerId !== this.joy.id) return;
     const cx = 84;
     const cy = 762;
@@ -257,6 +274,8 @@ export class App extends Framework {
   }
 
   handleWorldUp(p, e) {
+    const topM = this.topModal();
+    if (topM && topM.type === 'hill') { HillUI.onPointerUp(this, topM, p, e); return; }
     if (!this.joy.active || e.pointerId !== this.joy.id) return;
     this.joy.active = false;
     this.joy.id = null;
@@ -388,6 +407,10 @@ export class App extends Framework {
         else if (poi.id === 'expand') label = '扩建';
         else if (poi.id === 'farm') label = '农田总览';
         else if (poi.id === 'shop') label = '农机店';
+        else if (poi.id === 'npc:merchant') label = '行商老赵';
+        else if (poi.id === 'npc:mobileCasino') label = '流动棋牌车';
+        else if (poi.id === 'npc:blackMarket') label = '黑市';
+        else if (poi.id === 'npc:collector') label = '讨债人';
         else if (poi.id === 'pond' && A.hasPaddyRice(s)) label = '鱼塘·共生中';
         bestScore = d;
         best = { kind: 'poi', id: poi.id, label, bx: poi.bubble.x, by: poi.bubble.y };
@@ -488,7 +511,17 @@ export class App extends Framework {
           this.sfx.play('click');
         }
         break;
-      default: break;
+      default:
+        if (id && id.startsWith('npc:')) {
+          const npc = getActiveNpcs(s).find((n) => n.id === id.slice(4));
+          if (!npc) { this.toastMsg('人已经走了', 'info'); break; }
+          if (npc.modal === 'merchant') this.openModal({ type: 'merchant' });
+          else if (npc.modal === 'wheel') this.openModal({ type: 'wheel' });
+          else if (npc.modal === 'blackmarket') this.openModal({ type: 'blackmarket' });
+          else if (npc.modal === 'collector') this.openModal({ type: 'collector' });
+          else if (npc.modal === 'hill') this.openModal({ type: 'expedition', bento: false });
+        }
+        break;
     }
   }
 
@@ -546,6 +579,16 @@ export class App extends Framework {
     if (res.dueToday && res.dueToday.dueDay === res.newDay) {
       this.toastMsg(`今天是还款日：应还 ${res.dueToday.amount} 金币`, 'error');
     }
+    if (res.blackLoan) {
+      const bl = res.blackLoan;
+      this.toastMsg(`讨债人夜里来闹事！抢走 ${bl.confiscated} 金币${bl.repLoss ? `、村誉 -${bl.repLoss}` : ''}${bl.trampled ? `，还踩坏了${bl.trampled.cropName}田` : ''}（逾期第 ${bl.overdueDays} 天，欠款涨到 ${bl.due}）`, 'error');
+      this.sfx.play('lose');
+    }
+    // 今日来客提示
+    const npcs = getActiveNpcs(s);
+    if (npcs.some((n) => n.id === 'mobileCasino')) this.toastMsg('流动棋牌车开进村了！带了一台鱼群转盘（今日限 5 次）', 'gold');
+    if (npcs.some((n) => n.id === 'collector') && !res.blackLoan) this.toastMsg('讨债人堵在农田口了：今天是黑市借款到期日，赶紧去还钱！', 'error');
+    else if (npcs.some((n) => n.id === 'merchant') && res.newDay === 2) this.toastMsg('行商老赵来村里了：每天换一个落脚点，卖些便宜特供', 'info');
   }
 
   // ------------------------------ 弹窗栈 -------------------------------------
@@ -678,6 +721,11 @@ export class App extends Framework {
       case 'baccarat': P2.drawBaccarat(this, modal); break;
       case 'fishing': P2.drawFishing(this, modal); break;
       case 'drive': P3.drawDrive(this, modal); break;
+      case 'hill': HillUI.drawHill(this, modal); break;
+      case 'merchant': NpcUI.drawMerchant(this, modal); break;
+      case 'wheel': NpcUI.drawWheel(this, modal); break;
+      case 'blackmarket': NpcUI.drawBlackMarket(this, modal); break;
+      case 'collector': NpcUI.drawCollector(this, modal); break;
       default: break;
     }
   }
@@ -813,9 +861,21 @@ export class App extends Framework {
     // 提示气泡（在快捷按钮左侧区域）
     if (!this.toasts.length) {
       const hint = A.tutorialHint(s);
-      const tw = Math.min(218, this.measure(hint, 14, 500) + 24);
+      // 自动缩字号，保证长提示不会溢出气泡/压到快捷按钮
+      let hs = 14;
+      let hw = this.measure(hint, hs, 500);
+      if (hw > 198) { hs = 12.5; hw = this.measure(hint, hs, 500); }
+      if (hw > 198) { hs = 11; hw = this.measure(hint, hs, 500); }
+      // 仍放不下就截断加省略号（兜底，防止长提示压到快捷按钮）
+      let shown = hint;
+      while (hw > 198 && shown.length > 4) {
+        shown = shown.slice(0, -1);
+        hw = this.measure(shown + '…', hs, 500);
+      }
+      if (shown !== hint) shown += '…';
+      const tw = Math.min(218, hw + 24);
       this.fillRoundRect(10, 148, tw, 30, 12, 'rgba(43,35,24,0.6)');
-      this.text(hint, 22, 164, { size: 14, weight: 500, color: '#FFF4DC', baseline: 'middle' });
+      this.text(shown, 22, 164, { size: hs, weight: 500, color: '#FFF4DC', baseline: 'middle' });
     }
   }
 
@@ -918,6 +978,8 @@ export class App extends Framework {
       if (top.type === 'fishing') P2.updateFishing(this, top, dt);
       else if (top.type === 'bj' || top.type === 'sicbo' || top.type === 'baccarat') P2.updateCasino(this, top, dt);
       else if (top.type === 'drive') P3.updateDrive(this, top, dt);
+      else if (top.type === 'hill') HillUI.updateHill(this, top, dt);
+      else if (['merchant', 'wheel', 'blackmarket', 'collector'].includes(top.type)) NpcUI.updateNpcPanels(this, top, dt);
     }
     if (this.screen === 'game' && this.state) {
       if (!top) this.updateWorld(dt);
@@ -932,8 +994,8 @@ export class App extends Framework {
     if (!this.sfx || !this.sfx.setTrack) return;
     let track = 'village';
     if (this.screen === 'title' || !this.state) track = 'title';
-    else if (top && top.type === 'drive') track = 'drive';
-    else if (top && ['casino', 'bj', 'sicbo', 'baccarat'].includes(top.type)) track = 'casino';
+    else if (top && ['drive', 'hill'].includes(top.type)) track = 'drive';
+    else if (top && ['casino', 'bj', 'sicbo', 'baccarat', 'wheel'].includes(top.type)) track = 'casino';
     this.sfx.setTrack(track);
   }
 

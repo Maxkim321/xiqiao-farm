@@ -38,6 +38,72 @@ export function drawExpedition(app, modal) {
   const cropCount = A.countCropUnitsPublic(s);
   const canBento = cropCount >= 2;
 
+  // ---------- 第一步：选择玩法（亲自上山 · 实操 / 快速远征 · 自动） ----------
+  if (!modal.stage) {
+    app.sheet(modal, { title: '后山 · 林间小路', sub: '今天怎么上山？' }, (bodyY) => {
+      let y = bodyY + 8;
+      // 队伍卡
+      app.panel(14, y, 452, 118, { fill: '#eaf3e2', border: '#a9c29a', radius: 16, line: 2, lift: 3, shadow: 'rgba(43,35,32,0.10)' });
+      app.fillRoundRect(28, y + 16, 84, 84, 18, '#fff7e8');
+      if (comp) drawSprite(app.ctx, comp.sprite || 'pet_radish', 70, y + 58, { scale: 3.6 });
+      app.text(`${comp?.name || '独自出发'}${bento ? '（吃饱了）' : ''}`, 124, y + 28, { size: 16.5, weight: 800, color: C.ink, baseline: 'middle' });
+      app.text(comp ? comp.desc : '没有伙伴，只能自己上了。', 124, y + 50, { size: 11, weight: 500, color: C.inkSoft, baseline: 'middle' });
+      const pills = [['生命', `${stats.hpMax}`], ['攻击', `${stats.atk}`], ['防御', `${stats.def}`]];
+      pills.forEach(([k, v], i) => {
+        const bx = 124 + i * 106;
+        app.fillRoundRect(bx, y + 68, 98, 30, 10, 'rgba(255,247,232,0.85)');
+        app.text(k, bx + 12, y + 84, { size: 11, weight: 600, color: C.inkSoft, baseline: 'middle' });
+        app.text(v, bx + 86, y + 84, { size: 14, weight: 800, color: '#2f5b43', align: 'right', baseline: 'middle' });
+      });
+      y += 128;
+
+      // 实操模式
+      app.panel(14, y, 452, 150, { fill: '#eaf3e2', border: '#8fb07e', radius: 16, line: 2.5, lift: 3, shadow: 'rgba(43,35,32,0.10)' });
+      app.fillRoundRect(26, y + 18, 72, 72, 16, '#fff7e8');
+      drawSprite(app.ctx, 'enemy_boar', 62, y + 54, { scale: 2.0 });
+      app.pixel('亲自上山 · 实操', 112, y + 28, { size: 21, color: C.ink, baseline: 'middle' });
+      app.paragraph('自己走位、挥锄、闪避，连打 3 只；通关金币与经验 +10%，输了战利品也不丢。', 112, y + 42, 336, { size: 12, weight: 500, color: C.inkSoft, lineHeight: 17.5, maxLines: 2 });
+      app.text('摇杆/键盘走位 · 挥锄 · 闪避 · 3 关', 112, y + 94, { size: 11.5, weight: 700, color: '#3f6b4f', baseline: 'middle' });
+      app.button({
+        x: 306, y: y + 102, w: 146, h: 40, label: left > 0 ? '上山实操' : '今天打完了', style: 'primary', size: 17,
+        disabled: left <= 0, id: 'exp:manual',
+        onClick: () => {
+          if (bento && !canBento) { app.toastMsg('作物不够做便当，先取消便当吧', 'error'); return; }
+          app.sfx.play('jump');
+          app.replaceModal({ type: 'hill', bento });
+        },
+      });
+      y += 162;
+
+      // 快速模式
+      app.panel(14, y, 452, 126, { fill: '#fff1d8', border: '#d3ad7d', radius: 16, line: 2.5, lift: 3, shadow: 'rgba(43,35,32,0.10)' });
+      app.fillRoundRect(26, y + 16, 72, 72, 16, '#fff7e8');
+      drawSprite(app.ctx, 'enemy_slime', 62, y + 51, { scale: 2.2 });
+      app.pixel('快速远征 · 自动', 112, y + 28, { size: 21, color: C.ink, baseline: 'middle' });
+      app.paragraph('自动回合战斗，几秒看完结果；适合每天顺手刷两次。', 112, y + 42, 336, { size: 12, weight: 500, color: C.inkSoft, lineHeight: 17.5, maxLines: 2 });
+      app.button({
+        x: 306, y: y + 76, w: 146, h: 40, label: '快速出发', style: 'accent', size: 17,
+        disabled: left <= 0, id: 'exp:quick',
+        onClick: () => { modal.stage = 'auto'; app.sfx.play('click'); },
+      });
+      y += 138;
+
+      // 便当（两种模式通用）
+      app.panel(14, y, 452, 74, { fill: '#fff1d8', border: '#d3ad7d', radius: 14, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
+      app.text('带便当', 30, y + 24, { size: 14.5, weight: 800, color: C.ink, baseline: 'middle' });
+      app.text(`消耗 2 份作物（现有 ${cropCount} 份）→ 全队攻击、生命 +20%`, 30, y + 48, { size: 11, weight: 500, color: C.inkSoft, baseline: 'middle' });
+      app.button({
+        x: 356, y: y + 18, w: 96, h: 38, label: bento ? '带便当 ✓' : '不带', style: bento ? 'green' : 'secondary', size: 13,
+        disabled: !bento && !canBento,
+        onClick: () => { modal.bento = !modal.bento; app.sfx.play('click'); },
+      });
+      y += 86;
+      app.text(`今日剩余远征 ${left} 次 · 最多 3 场遭遇 · 输了不扣金币不扣装备`, W / 2, y + 6, { size: 11.5, weight: 600, color: C.muted, align: 'center', baseline: 'middle' });
+    });
+    return;
+  }
+
+  // ---------- 第二步（快速模式）：原自动远征详情 ----------
   app.sheet(modal, { title: '后山远征', sub: '自动回合战斗 · 输了也能安全回家' }, (bodyY, bodyH) => {
     let y = bodyY + 8;
     // 队伍卡
@@ -123,8 +189,8 @@ export function drawExpResult(app, modal) {
   contentH += 20;
 
   app.sheet(modal, {
-    title: '后山远征 · 归来',
-    sub: `${r.regionName} · ${r.withBento ? '带了便当' : '空手出发'} · 剩余生命 ${r.hpLeft}/${r.hpMax}`,
+    title: r.manual ? '后山 · 亲自上山归来' : '后山远征 · 归来',
+    sub: r.manual ? `生命 ${r.hpLeft}/${r.hpMax}` : `${r.regionName} · ${r.withBento ? '带了便当' : '空手出发'} · 剩余生命 ${r.hpLeft}/${r.hpMax}`,
     scroll: { id: 'expScroll', contentH },
   }, (bodyY) => {
     let y = bodyY + 8;
@@ -136,7 +202,7 @@ export function drawExpResult(app, modal) {
       app.text(enc.enemyName + (enc.elite ? ' · 精英' : ''), 82, y + 22, { size: 14.5, weight: 800, color: C.ink, baseline: 'middle' });
       app.pill(82 + app.measure(enc.enemyName, 14.5, 800) + (enc.elite ? 46 : 0) + 8, y + 11, enc.won ? 56 : 64, 22, {
         fill: enc.won ? 'rgba(63,107,79,0.16)' : 'rgba(232,103,90,0.14)',
-        text: enc.won ? `胜利 · ${enc.rounds}回合` : '撤退',
+        text: enc.won ? (r.manual ? '胜利' : `胜利 · ${enc.rounds}回合`) : '撤退',
         color: enc.won ? '#3f7a53' : '#a8473d', size: 9.5,
       });
       if (enc.firstSeen) app.text('图鉴 +1', 440, y + 22, { size: 10, weight: 700, color: '#8a5a1c', align: 'right', baseline: 'middle' });
@@ -172,7 +238,7 @@ export function drawExpResult(app, modal) {
       app.text('· 这次没带回东西', 32, sy, { size: 12, weight: 600, color: C.muted, baseline: 'middle' });
       sy += 19;
     }
-    app.text(`金币 +${r.coins}${s.weather === 'windy' ? '（微风加成）' : ''}  ·  经验 +${r.xp}`, 32, Math.min(sy + 4, y + 118), {
+    app.text(`金币 +${r.coins}${r.manualBonus ? '（含实操 +10%）' : (s.weather === 'windy' ? '（微风加成）' : '')}  ·  经验 +${r.xp}${r.manualBonus ? '（+10%）' : ''}`, 32, Math.min(sy + 4, y + 118), {
       size: 13, weight: 800, color: '#7a4a1a', baseline: 'middle',
     });
     if (r.companionUnlocked) {

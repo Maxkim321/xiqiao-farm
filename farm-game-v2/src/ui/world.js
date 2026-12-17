@@ -6,6 +6,7 @@ import { C, W, H, FONT_PIXEL } from './framework.js';
 import { drawSprite, fishOverride } from './sprites.js';
 import { CROPS, FISH, FAMILY_LABEL, GAME } from '../core/data.js';
 import { cropStage, cropIsReady, deliveryCarry } from '../core/state.js';
+import { getActiveNpcs } from '../core/npcs.js';
 
 export const TS = 32;
 export const COLS = 44;
@@ -44,6 +45,16 @@ export function getPlotRect(plotId) {
   }
   return { tx, ty, x: tx * TS, y: ty * TS, w: TS * 2, h: TS * 2, cx: tx * TS + TS, cy: ty * TS + TS };
 }
+
+// v2.2 村庄来客的落脚点（core/npcs.js 只给 spot 名字，坐标属于表现层）
+export const NPC_SPOTS = {
+  plaza: { x: 744, y: 566 },     // 公告栏东侧主路上
+  house: { x: 304, y: 336 },     // 老屋门前
+  workshop: { x: 744, y: 742 },  // 加工坊旁
+  gate: { x: 560, y: 886 },      // 村口牌坊西侧
+  riverside: { x: 436, y: 902 }, // 河埠头（木桥西侧河岸，离村口牌坊远一点）
+  farmgate: { x: 704, y: 478 },  // 农田入口东侧
+};
 
 /** 是否在南坡新田区域内（用于清理树木/装饰） */
 function inSouthField(tx, ty) {
@@ -1221,6 +1232,11 @@ export function drawWorld(app, world, cam, t) {
     if (o.id === 'trike' && player.mode === 'trike') continue;
     ents.push({ sortY: o.sortY, o });
   }
+  // 村庄来客（行商 / 流动棋牌车 / 灰帽商人 / 讨债人）：按当天排期出现在固定落脚点
+  for (const npc of getActiveNpcs(state)) {
+    const spot = NPC_SPOTS[npc.spot] || NPC_SPOTS.plaza;
+    ents.push({ sortY: spot.y, npc, spot });
+  }
   // 三轮车静态停放
   ents.push({ sortY: 704, trikeParked: true });
   const moving = app.playerMoving;
@@ -1245,6 +1261,8 @@ export function drawWorld(app, world, cam, t) {
     if (e.player) e.draw();
     else if (e.trikeParked) {
       drawTricycle(app, 384, 704, false, false);
+    } else if (e.npc) {
+      drawNpc(app, e.npc, e.spot, t);
     } else drawObject(app, e.o, t, state);
   }
 
@@ -1265,6 +1283,126 @@ function drawObject(app, o, t, state) {
     case 'gate': drawGate(app, o); break;
     case 'hill': drawHillSign(app, o); break;
     default: break;
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// v2.2 村庄来客（NPC）绘制：每种来客有自己的小招牌标签，方便一眼认出
+// ---------------------------------------------------------------------------
+function drawNpcTag(app, text, x, y, bg = '#3a2a1e', fg = '#FFF4DC') {
+  const w = Math.max(24, app.measurePixel(text, 12) + 14);
+  app.fillRoundRect(x - w / 2, y - 12, w, 20, 9, 'rgba(43,35,24,0.35)');
+  app.fillRoundRect(x - w / 2, y - 14, w, 20, 9, bg);
+  app.pixel(text, x, y - 4, { size: 12, color: fg, align: 'center', baseline: 'middle' });
+}
+
+function drawNpc(app, npc, spot, t) {
+  const ctx = app.ctx;
+  const x = spot.x;
+  const bob = Math.sin(t * 2.2 + x * 0.05) * 1.5;
+  const y = spot.y + bob;
+  if (npc.kind === 'merchant') {
+    shadow(app, x, y + 2, 26, 8, 0.24);
+    // 货担
+    app.fillRoundRect(x - 38, y - 34, 20, 28, 5, '#8a5a3c');
+    app.fillRoundRect(x - 36, y - 32, 16, 12, 4, '#d9b77a');
+    app.fillRoundRect(x + 18, y - 34, 20, 28, 5, '#8a5a3c');
+    app.fillRoundRect(x + 20, y - 32, 16, 12, 4, '#7fae6a');
+    px(app, x - 18, y - 44, 36, 4, '#6b4a2e');
+    // 身体 & 头
+    app.fillRoundRect(x - 11, y - 32, 22, 28, 7, '#5f7fa0');
+    app.fillRoundRect(x - 9, y - 30, 18, 8, 4, '#7a9cc0');
+    circle(app, x, y - 38, 10, '#f1c9a5');
+    // 草帽
+    app.fillRoundRect(x - 17, y - 46, 34, 5, 2.5, '#d9b77a');
+    app.fillRoundRect(x - 10, y - 54, 20, 10, 4, '#e8c98a');
+    px(app, x - 10, y - 48, 20, 3, '#8a5a3c');
+    // 脚
+    px(app, x - 8, y - 5, 6, 5, '#4a3626');
+    px(app, x + 2, y - 5, 6, 5, '#4a3626');
+    // 拨浪鼓
+    px(app, x + 14, y - 44, 2, 12, '#6b4a2e');
+    circle(app, x + 20, y - 32, 4, '#e8675a');
+    drawNpcTag(app, '行商', x, y - 64, '#8a5a34', '#FFF4DC');
+  } else if (npc.kind === 'mobileCasino') {
+    // 流动棋牌车：小车 + 遮阳棚 + 招牌
+    shadow(app, x, y + 2, 46, 10, 0.24);
+    app.fillRoundRect(x - 42, y - 44, 84, 38, 8, '#3a5f6e');
+    app.fillRoundRect(x - 39, y - 41, 78, 32, 6, '#4f8fa0');
+    app.fillRoundRect(x - 30, y - 38, 34, 16, 4, '#2b1a12');
+    pixelText(app, '棋牌', x - 13, y - 29, 12, '#f2b441');
+    app.fillRoundRect(x + 10, y - 36, 22, 14, 4, '#cfe6ea');
+    // 遮阳棚
+    for (let i = 0; i < 5; i++) px(app, x - 44 + i * 18, y - 62, 17, 9, i % 2 === 0 ? '#e8675a' : '#FFF4DC');
+    app.fillRoundRect(x - 46, y - 66, 92, 5, 2.5, '#b84a32');
+    px(app, x - 44, y - 62, 3, 22, '#6b4a2e');
+    px(app, x + 41, y - 62, 3, 22, '#6b4a2e');
+    // 轮子
+    for (const wx of [x - 26, x + 24]) {
+      circle(app, wx, y - 3, 9, '#2b2320');
+      circle(app, wx, y - 3, 4.5, '#c9bca4');
+      circle(app, wx, y - 3, 2, '#5c3d2b');
+    }
+    // 骰子装饰
+    app.fillRoundRect(x + 28, y - 70, 16, 16, 4, '#FFFDF5');
+    circle(app, x + 32, y - 66, 1.6, '#c9473a');
+    circle(app, x + 40, y - 62, 1.6, '#c9473a');
+    circle(app, x + 36, y - 62, 1.6, '#c9473a');
+    drawNpcTag(app, '棋牌车', x, y - 86, '#b84a32', '#FFF4DC');
+  } else if (npc.kind === 'blackMarket') {
+    shadow(app, x, y + 2, 24, 8, 0.26);
+    // 斗篷
+    app.fillRoundRect(x - 13, y - 34, 26, 32, 9, '#3a3348');
+    app.fillRoundRect(x - 10, y - 30, 20, 12, 5, '#4a4160');
+    // 兜帽
+    ctx.fillStyle = '#2b2538';
+    ctx.beginPath();
+    ctx.arc(x, y - 42, 13, Math.PI, Math.PI * 2);
+    ctx.lineTo(x + 13, y - 34);
+    ctx.lineTo(x - 13, y - 34);
+    ctx.closePath();
+    ctx.fill();
+    // 阴影中的眼睛
+    px(app, x - 6, y - 43, 4, 3, '#f2b441');
+    px(app, x + 3, y - 43, 4, 3, '#f2b441');
+    // 木箱
+    app.fillRoundRect(x + 14, y - 20, 20, 20, 3, '#4a3a2c');
+    app.fillRoundRect(x + 16, y - 18, 16, 16, 2, '#6b5540');
+    px(app, x + 16, y - 11, 16, 2, '#3a2c20');
+    // 小提灯
+    px(app, x - 20, y - 46, 2, 14, '#3a2c20');
+    circle(app, x - 19, y - 30, 5, '#f2b441');
+    circle(app, x - 20, y - 31, 2, '#ffe9a8');
+    drawNpcTag(app, '黑市', x, y - 62, '#3a3348', '#f2c46b');
+  } else if (npc.kind === 'collector') {
+    const angry = npc.overdue ? 1 : 0;
+    const tap = Math.sin(t * (angry ? 9 : 4)) * (angry ? 2.5 : 1);
+    shadow(app, x, y + 2, 28, 8, 0.28);
+    // 壮汉身体
+    app.fillRoundRect(x - 17, y - 38, 34, 34, 8, '#2f2a2a');
+    app.fillRoundRect(x - 14, y - 36, 28, 10, 5, '#4a4242');
+    // 头 + 红头巾
+    circle(app, x, y - 46, 11, '#e8b890');
+    app.fillRoundRect(x - 12, y - 55, 24, 7, 3, '#b84a32');
+    px(app, x + 8, y - 56, 8, 4, '#b84a32');
+    // 怒眉
+    px(app, x - 7, y - 47, 5, 2, '#3a2a1e');
+    px(app, x + 2, y - 47, 5, 2, '#3a2a1e');
+    // 胳膊 + 木棍
+    app.fillRoundRect(x - 26, y - 32, 10, 20, 4, '#e8b890');
+    px(app, x - 28, y - 22, 3, 30 + tap, '#6b4a2e');
+    app.fillRoundRect(x + 16, y - 32, 10, 20, 4, '#e8b890');
+    // 脚
+    px(app, x - 12, y - 5, 9, 5, '#1f1a1a');
+    px(app, x + 3, y - 5, 9, 5, '#1f1a1a');
+    if (angry) {
+      const by = y - 76 + Math.sin(t * 5) * 2;
+      app.fillRoundRect(x - 11, by - 11, 22, 22, 7, '#3A2A10');
+      app.fillRoundRect(x - 9, by - 9, 18, 18, 5, '#e8675a');
+      app.pixel('!', x, by + 1, { size: 18, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+    }
+    drawNpcTag(app, '讨债人', x, y - (angry ? 96 : 68), angry ? '#9c3a28' : '#4a3a34', '#FFF4DC');
   }
 }
 

@@ -234,7 +234,12 @@ export function newGame(mode = 'challenge') {
       tasks: DAILY_TASKS.map((t) => ({ id: t.id, progress: 0, claimed: false })),
       fishCasts: 0,
       expeditionsLeft: GAME.dailyExpeditions,
+      wheelSpins: 0,
     },
+    // v2.2 村庄来客 / 黑市（按天重置的已购/已售记录 + 黑市借贷状态）
+    merchant: { day: 1, bought: {} },
+    blackmarket: { day: 1, sold: {} },
+    blackloan: { active: false, loanId: null, principal: 0, due: 0, borrowedDay: 0, dueDay: 0, overdueDays: 0 },
     signIn: { dayIndex: 0, lastClaimDay: 0 },
     companions: { owned: { radish_pet: true }, active: 'radish_pet' },
     codex: {
@@ -389,6 +394,17 @@ export function migrateState(state) {
   state.estate ||= { pts: 0, tier: 0 };
   if (typeof state.estate.pts !== 'number') state.estate.pts = 0;
   if (typeof state.estate.tier !== 'number') state.estate.tier = 0;
+  // v2.2：村庄来客 / 黑市 / 黑市借贷
+  state.daily ||= { day: state.day, tasks: [], fishCasts: 0, expeditionsLeft: GAME.dailyExpeditions, wheelSpins: 0 };
+  if (state.daily.wheelSpins === undefined) state.daily.wheelSpins = 0;
+  state.merchant ||= { day: state.day, bought: {} };
+  state.merchant.bought ||= {};
+  if (state.merchant.day === undefined) state.merchant.day = state.day;
+  state.blackmarket ||= { day: state.day, sold: {} };
+  state.blackmarket.sold ||= {};
+  if (state.blackmarket.day === undefined) state.blackmarket.day = state.day;
+  state.blackloan ||= { active: false, loanId: null, principal: 0, due: 0, borrowedDay: 0, dueDay: 0, overdueDays: 0 };
+  if (state.blackloan.overdueDays === undefined) state.blackloan.overdueDays = 0;
   state.workshop ||= { crafted: 0 };
   state.codex ||= { crops: {}, fish: {}, enemies: {}, materials: {} };
   state.codex.crops ||= {};

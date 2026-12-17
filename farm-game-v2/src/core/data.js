@@ -6,13 +6,14 @@
 export const GAME = {
   title: '溪桥小农庄',
   subtitle: '慢生活农场物语',
-  version: '2.1.0',
+  version: '2.2.0',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
   maxPlots: 20,
   plotsPerExpansion: 3,
   dailyFishCasts: 4,
   dailyExpeditions: 2,
+  dailyWheelSpins: 5, // 流动棋牌车：每日限转 5 次
   fishPerPondHarvest: 2,
 };
 
@@ -436,7 +437,18 @@ export const REGIONS = {
     weights: { slime: 35, mouse: 30, boar: 20, sprite: 15 },
     eliteChance: 0.12, eliteId: 'boar_king',
     unlockLevel: 1,
+    // 亲自上山（实操模式）：通关后金币与经验 +10%，输了同样保留已得战利品
+    manualBonus: 0.10,
   },
+};
+
+// 后山实操（亲自上山）战斗参数：每只敌人的走位/出手节奏；数值放在这里方便调手感
+export const HILL_COMBAT = {
+  slime: { speed: 46, range: 40, windup: 0.55, recover: 0.85, radius: 22, scale: 1.8, lunge: 0 },
+  mouse: { speed: 88, range: 36, windup: 0.42, recover: 0.65, radius: 18, scale: 1.8, lunge: 0 },
+  boar: { speed: 64, range: 48, windup: 0.52, recover: 0.95, radius: 28, scale: 2.1, lunge: 90 },
+  sprite: { speed: 72, range: 42, windup: 0.44, recover: 0.8, radius: 20, scale: 1.9, lunge: 0 },
+  boar_king: { speed: 60, range: 56, windup: 0.5, recover: 0.9, radius: 36, scale: 2.6, lunge: 120 },
 };
 
 // ------------------------------ 押注 / 棋牌室 -------------------------------
@@ -515,3 +527,65 @@ export const TIPS = [
   '后山远征输赢都不亏，还会掉稀有种子。',
   '手头紧？信用社可以周转，村口棋牌室……看手气。',
 ];
+
+
+// ------------------------------ 村庄来客 / 黑市（v2.2） ------------------------
+// 行商老赵：每天换一个落脚点（spots 轮换），卖 3 样每日特供；库存与已购记录在 state.merchant
+export const NPC_DEFS = {
+  merchant: {
+    id: 'merchant', name: '行商老赵', role: '移动商人', modal: 'merchant',
+    spots: ['plaza', 'house', 'workshop'],
+    greeting: '货郎担子一放，看看今天带了什么好东西？',
+  },
+  mobileCasino: {
+    id: 'mobileCasino', name: '流动棋牌车', role: '移动棋牌室', modal: 'wheel',
+    spots: ['gate', 'plaza'], everyDays: 3, // 每 3 天来一次（第 3/6/9… 天）
+    greeting: '老周的流动棋牌车开进村了，只摆一台鱼群转盘，一天转 5 次。',
+  },
+  blackMarket: {
+    id: 'blackMarket', name: '灰帽商人', role: '黑市', modal: 'blackmarket',
+    spots: ['riverside'],
+    greeting: '河埠头风大，灰帽哥只认金币，不问来路。',
+  },
+  collector: {
+    id: 'collector', name: '讨债人', role: '收债', modal: 'collector',
+    spots: ['farmgate'],
+    greeting: '欠灰帽哥的钱，该有个说法了。',
+  },
+};
+
+// 行商老赵的每日特供池（每天按日期种子抽出 3 个）
+export const MERCHANT_STOCK = [
+  { id: 'seed_strawberry', kind: 'seed', refId: 'strawberry', name: '草莓种子 ×2', qty: 2, price: 100, base: 120, limit: 2, desc: '当季好苗，比种子铺便宜一点。' },
+  { id: 'seed_pumpkin', kind: 'seed', refId: 'pumpkin', name: '南瓜种子 ×1', qty: 1, price: 112, base: 130, limit: 2, desc: '老赵从邻镇捎来的大瓜种。' },
+  { id: 'seed_wheat', kind: 'seed', refId: 'wheat', name: '小麦种子 ×2', qty: 2, price: 42, base: 50, limit: 2, desc: '磨面粉、做玉米饵都用得上。' },
+  { id: 'bait_shrimp', kind: 'bait', refId: 'shrimp', name: '虾米饵 ×2', qty: 2, price: 66, base: 80, limit: 1, desc: '远水稀有鱼的最爱。' },
+  { id: 'bait_corn', kind: 'bait', refId: 'corn', name: '玉米饵 ×3', qty: 3, price: 60, base: 75, limit: 1, desc: '草食鱼的最爱，抛远水也稳。' },
+  { id: 'seed_cloudrice', kind: 'seed', refId: 'cloudrice', name: '云稻种子 ×1', qty: 1, price: 150, base: 180, limit: 1, desc: '后山才有的稀罕稻种，老赵偶尔能收到。' },
+];
+
+// 黑市：灰帽商人（河埠头）——黑市借贷、黑市收购、黑市尖货
+export const BLACK_MARKET = {
+  loans: [
+    { id: 'small', name: '小笔周转', amount: 300, feeRate: 0.20, days: 3, desc: '借 300，3 天后还 360。' },
+    { id: 'mid', name: '大笔周转', amount: 800, feeRate: 0.25, days: 3, desc: '借 800，3 天后还 1000。' },
+    { id: 'big', name: '豪赌一把', amount: 1500, feeRate: 0.30, days: 4, desc: '借 1500，4 天后还 1950。' },
+  ],
+  // 逾期代价：到期日次日起，每晚结算一次
+  overdueDailyRate: 0.10,   // 每晚逾期费 = 本金 × 10%，并入应还
+  collectRate: 0.15,        // 讨债人抢走现有金币的比例
+  collectMin: 20,           // 至少抢走这么多（金币不足则全拿）
+  repLossPerNight: 2,       // 每晚村誉 -2
+  trampleChance: 0.35,      // 每晚踩坏一块成长中作物的概率
+  sellBonus: 1.30,          // 黑市收购价 = 市价 × 1.3（仅限当日清单）
+  offersPerDay: 2,          // 每天收购 2 种货
+  sellCapPerItem: 5,        // 每种货每天最多收 5 份
+  goods: [
+    { id: 'mystery_seeds', name: '神秘种子袋', price: 45, icon: 'seed', desc: '灰帽哥从后山收来的，里面是啥看运气（草莓/南瓜/星莓/云稻）。' },
+    { id: 'shady_bait', name: '秘制饵料包', price: 68, icon: 'fish_koi', desc: '虾米饵 ×2 + 玉米饵 ×2，夜钓用着顺手。' },
+  ],
+  mysteryPool: [
+    { id: 'strawberry', w: 34 }, { id: 'pumpkin', w: 26 }, { id: 'starberry', w: 18 },
+    { id: 'cloudrice', w: 14 }, { id: 'wheat', w: 8 },
+  ],
+};

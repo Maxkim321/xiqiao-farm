@@ -1,6 +1,8 @@
-// v2.1 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
+// v2.2 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
 // 用固定种子接管 Math.random，保证每次运行的断言数/结果完全一致
 import * as A from '../src/core/actions.js';
+import * as N from '../src/core/npcs.js';
+import * as Hcore from '../src/core/hill.js';
 import {
   newGame, getNextUnpaidInstallment, getDueToday, getTotalDebt, isPaddyPlot,
   generateDeliveriesFor, estateInfo, getActiveVehicle, deliveryCarry, migrateState,
@@ -8,6 +10,7 @@ import {
 import {
   CROPS, FISH, ITEMS, BAITS, RECIPES, GAME, BLACKJACK, VILLAGE_REP, solarTermForDay,
   SICBO_BETS, BACCARAT_BETS, TOOLS, VEHICLES, ESTATE_TIERS, DESTINATIONS, DRIVE,
+  WHEEL_SEGMENTS, WHEEL_META, MERCHANT_STOCK, BLACK_MARKET, NPC_DEFS, HILL_COMBAT, ENEMIES, REGIONS,
 } from '../src/core/data.js';
 import {
   drawPlayingCard, bjHand, bjCardValue, playBaccaratRound, sicboWin,
@@ -519,6 +522,8 @@ section('旧存档迁移');
   old.delivery.carry = { id: 'delx', itemId: 'radish', qty: 2, coins: 30, xp: 10, rep: 3 }; // 单包裹
   old.delivery.list = [{ id: 'del5_0', kind: 'crop', itemId: 'radish', qty: 2, coins: 30, xp: 10, rep: 3, done: false }];
   delete old.tools; delete old.vehicles; delete old.estate;
+  delete old.merchant; delete old.blackmarket; delete old.blackloan;
+  delete old.daily.wheelSpins;
   delete old.casino.sicbo; delete old.casino.baccarat;
   old.casino.dice = { active: false, phase: 'idle' };
   delete old.settings.bgm;
@@ -532,9 +537,239 @@ section('旧存档迁移');
   assert(mig.casino.sicbo && mig.casino.sicbo.total === 0 && mig.casino.sicbo.bets.small === 0, 'sicbo state added');
   assert(mig.casino.baccarat && mig.casino.baccarat.phase === 'idle', 'baccarat state added');
   assert(mig.casino.dice === undefined, 'old dice state removed');
+  assert(mig.merchant && mig.merchant.day === mig.day && mig.merchant.bought, 'merchant state defaults added');
+  assert(mig.blackmarket && mig.blackmarket.day === mig.day && mig.blackmarket.sold, 'blackmarket state defaults added');
+  assert(mig.blackloan && mig.blackloan.active === false && mig.blackloan.overdueDays === 0, 'blackloan state defaults added');
+  assert(mig.daily.wheelSpins === 0, 'daily wheelSpins default added');
   assert(mig.coins === 777 && mig.day === 5, 'existing progress preserved');
 }
 
+// ---------- 14. 村庄来客：行商 / 流动棋牌车 / 鱼群转盘 ----------
+section('村庄来客（行商/流动棋牌车/转盘）');
+{
+  // 排期
+  let s0 = newGame('challenge');
+  assert(!N.getActiveNpcs(s0).some((n) => n.id === 'merchant'), 'day 1 no merchant');
+  assert(N.getActiveNpcs(s0).some((n) => n.id === 'blackMarket'), 'day 1 black market is always there');
+  assert(N.merchantSpotForDay(2) === NPC_DEFS.merchant.spots[0], 'day 2 merchant at first spot');
+  assert(N.merchantSpotForDay(3) === NPC_DEFS.merchant.spots[1] && N.merchantSpotForDay(4) === NPC_DEFS.merchant.spots[2], 'merchant rotates spots daily');
+  assert(N.merchantSpotForDay(5) === NPC_DEFS.merchant.spots[0], 'merchant spot cycles');
+  s0.day = 2;
+  assert(N.getActiveNpcs(s0).some((n) => n.id === 'merchant'), 'day 2 merchant arrives');
+  assert(!N.getActiveNpcs(s0).some((n) => n.id === 'mobileCasino'), 'day 2 no mobile casino');
+  s0.day = 3;
+  const npcs3 = N.getActiveNpcs(s0);
+  assert(npcs3.some((n) => n.id === 'mobileCasino' && n.spot === 'gate'), 'day 3 mobile casino arrives at gate');
+  assert(npcs3.some((n) => n.id === 'merchant' && n.spot === NPC_DEFS.merchant.spots[1]), 'day 3 merchant at house');
+  s0.day = 6;
+  assert(N.getActiveNpcs(s0).some((n) => n.id === 'mobileCasino' && n.spot === 'plaza'), 'day 6 mobile casino at plaza');
+  assert(!N.isMobileCasinoDay(5) && !N.isMobileCasinoDay(7), 'mobile casino only every 3 days');
+
+  // 行商特供
+  s0 = newGame('challenge'); s0.coins = 500;
+  const offA = N.merchantOffers(s0);
+  const offB = N.merchantOffers(s0);
+  assert(offA.length === 3 && offA.every((o) => MERCHANT_STOCK.some((m) => m.id === o.id)), 'merchant offers 3 from stock pool');
+  assert(offA.map((o) => o.id).join() === offB.map((o) => o.id).join(), 'merchant offers deterministic within the day');
+  const first = offA[0];
+  const coinsBeforeBuy = s0.coins;
+  const buy1 = N.buyMerchantOffer(s0, first.id);
+  assert(buy1.ok && s0.coins === coinsBeforeBuy - first.price, 'buy merchant offer deducts coins');
+  if (first.kind === 'seed') assert((s0.seeds[first.refId] || 0) >= first.qty, 'merchant seed added');
+  else assert((s0.pond.baits[first.refId] || 0) >= first.qty, 'merchant bait added');
+  assert(N.merchantOffers(s0).find((o) => o.id === first.id).remaining === first.limit - 1, 'merchant stock decremented');
+  let buys = 1;
+  while (N.buyMerchantOffer(s0, first.id).ok && buys < 10) buys += 1;
+  assert(buys === first.limit, 'merchant offer limited per day');
+  assert(!N.buyMerchantOffer(s0, 'nope').ok, 'unknown merchant offer rejected');
+  s0.weather = 'sunny'; A.advanceDay(s0);
+  const offNext = N.merchantOffers(s0);
+  assert(offNext.every((o) => o.remaining === o.limit), 'merchant stock resets on new day');
+  s0.coins = 0;
+  const failBuy = N.buyMerchantOffer(s0, offNext[0].id);
+  assert(!failBuy.ok, 'merchant buy fails when broke');
+
+  // 鱼群转盘：格子分布 / 回报率 / 每日 5 次
+  const counts = new Map();
+  let sumMult = 0;
+  for (const m of WHEEL_SEGMENTS) { counts.set(m, (counts.get(m) || 0) + 1); sumMult += m; }
+  assert(WHEEL_SEGMENTS.length === 20, 'wheel has 20 segments');
+  assert(counts.get(0) === 2 && counts.get(0.2) === 7 && counts.get(0.5) === 5 && counts.get(1) === 3 && counts.get(2) === 2 && counts.get(8) === 1, 'wheel segment distribution matches meta');
+  assert(Math.abs(sumMult / 20 - 0.945) < 1e-9, 'wheel RTP exactly 94.5%');
+  assert(WHEEL_META['8'].label === '鱼王', 'wheel meta present');
+  const sw = newGame('challenge'); sw.coins = 5000; sw.settings.safeMode = false;
+  let okSpins = 0; let lastRes = null;
+  for (let i = 0; i < 6; i++) {
+    const r = A.spinWheel(sw, 10);
+    if (r.ok) { okSpins += 1; lastRes = r; }
+    else assert(i === 5 && /明天/.test(r.msg), '6th wheel spin rejected with message');
+  }
+  assert(okSpins === 5 && sw.daily.wheelSpins === 5 && N.wheelSpinsLeft(sw) === 0, 'wheel limited to 5 spins per day');
+  assert(lastRes && ['idx', 'mult', 'payout', 'net'].every((k) => lastRes[k] !== undefined), 'wheel result fields present');
+  assert(sw.casino.wheelSpins === 5, 'casino wheelSpins stat tracked');
+  sw.weather = 'sunny'; A.advanceDay(sw);
+  assert(sw.daily.wheelSpins === 0 && N.wheelSpinsLeft(sw) === 5 && A.spinWheel(sw, 10).ok, 'wheel spins reset on new day');
+  const swSafe = newGame('challenge'); swSafe.coins = 1000;
+  assert(!A.spinWheel(swSafe, 600).ok, 'wheel respects safe-mode bet cap');
+}
+
+// ---------- 15. 黑市 / 黑市借贷 / 讨债人逾期闹事 ----------
+section('黑市/黑贷/讨债人');
+{
+  const s = newGame('challenge'); s.coins = 1000;
+  const offers = N.blackMarketOffers(s);
+  assert(offers.length === BLACK_MARKET.offersPerDay && offers.length === 2, 'black market has 2 daily offers');
+  for (const o of offers) {
+    assert(o.price === Math.round(ITEMS[o.id].sell * BLACK_MARKET.sellBonus), 'black market price = +30% of market');
+    assert(o.remaining === BLACK_MARKET.sellCapPerItem, 'black market daily cap initialized');
+  }
+  assert(N.blackMarketOffers(s).map((o) => o.id).join() === offers.map((o) => o.id).join(), 'black market offers deterministic within day');
+  const oid = offers[0].id; const price = offers[0].price;
+  s.barn[oid] = 8;
+  const c0 = s.coins;
+  const sold1 = N.blackSellItem(s, oid, 1);
+  assert(sold1.ok && sold1.qty === 1 && sold1.coins === price && s.coins === c0 + price, 'black sell 1 pays +30% price');
+  assert(s.barn[oid] === 7, 'black sell deducts barn stock');
+  const soldAll = N.blackSellItem(s, oid, 99);
+  assert(soldAll.ok && soldAll.qty === 4 && soldAll.coins === price * 4, 'black sell all caps at daily remaining');
+  assert(s.barn[oid] === 3, 'leftover stock remains after daily cap');
+  assert(!N.blackSellItem(s, oid, 1).ok, 'cannot exceed daily black market cap');
+  assert(!N.blackSellItem(s, 'not_an_item', 1).ok, 'unknown item rejected');
+  const nonOffer = Object.values(CROPS).find((c) => !c.rare && !offers.some((o) => o.id === c.id)).id;
+  s.barn[nonOffer] = 3;
+  assert(!N.blackSellItem(s, nonOffer, 1).ok, 'items not on today list rejected');
+  // 尖货
+  const cb = s.coins;
+  const g1 = N.blackBuyGoods(s, 'mystery_seeds');
+  assert(g1.ok && s.coins === cb - 45 && BLACK_MARKET.mysteryPool.some((m) => m.id === g1.seedId), 'mystery seed bag gives a pool seed');
+  assert((s.seeds[g1.seedId] || 0) >= 1, 'mystery seed added to inventory');
+  const shrimpBefore = s.pond.baits.shrimp || 0; const cornBefore = s.pond.baits.corn || 0;
+  const g2 = N.blackBuyGoods(s, 'shady_bait');
+  assert(g2.ok && s.pond.baits.shrimp === shrimpBefore + 2 && s.pond.baits.corn === cornBefore + 2, 'bait pack adds shrimp x2 + corn x2');
+  assert(!N.blackBuyGoods(s, 'nope').ok, 'unknown goods rejected');
+  s.coins = 0;
+  assert(!N.blackBuyGoods(s, 'mystery_seeds').ok, 'goods purchase fails when broke');
+
+  // 黑市借贷 + 逾期
+  const b = newGame('challenge'); b.coins = 100; b.village.rep = 10;
+  b.plots[2] = { id: 2, cropId: 'wheat', growth: 0, watered: false, lastFamily: null, lastCropId: null, rotationBonus: false };
+  assert(!N.blackRepay(b, 100).ok, 'repay without loan fails');
+  const br = N.blackBorrow(b, 'small');
+  assert(br.ok && b.coins === 400 && b.blackloan.active, 'black borrow small: +300 coins');
+  assert(b.blackloan.due === 360 && b.blackloan.dueDay === 4, 'small loan due 360 on day 4 (3 days)');
+  assert(!N.blackBorrow(b, 'mid').ok, 'cannot borrow second black loan while active');
+  let info = N.getBlackLoanInfo(b);
+  assert(info.active && !info.overdue && info.collectorOut === false, 'loan not overdue on day 1');
+  A.advanceDay(b);
+  assert(N.getActiveNpcs(b).every((n) => n.id !== 'collector'), 'no collector before due day');
+  A.advanceDay(b);
+  info = N.getBlackLoanInfo(b);
+  assert(b.day === 3 && info.daysLeft === 1 && !info.overdue, 'day 3: 1 day left, not overdue');
+  A.advanceDay(b);
+  info = N.getBlackLoanInfo(b);
+  assert(b.day === 4 && info.dueToday && info.collectorOut && !info.overdue, 'due day: collector out but not overdue yet');
+  assert(N.getActiveNpcs(b).some((n) => n.id === 'collector' && n.spot === 'farmgate'), 'collector NPC appears at farmgate on due day');
+  const coinsBeforeNight = b.coins;
+  const adv5 = A.advanceDay(b);
+  assert(adv5.blackLoan && adv5.blackLoan.overdueDays === 1, 'first overdue event on night after due day');
+  assert(adv5.blackLoan.extra === 30 && b.blackloan.due === 390, 'overdue adds 10% principal (30) to due');
+  const expectConf = Math.min(coinsBeforeNight, Math.max(BLACK_MARKET.collectMin, Math.floor(coinsBeforeNight * BLACK_MARKET.collectRate)));
+  assert(adv5.blackLoan.confiscated === expectConf && b.coins === coinsBeforeNight - expectConf, 'collector confiscates 15% of coins');
+  assert(adv5.blackLoan.repLoss === 2 && b.village.rep === 8, 'overdue night loses 2 village rep');
+  if (adv5.blackLoan.trampled) {
+    assert(b.plots[2].cropId === null, 'trampled crop is cleared from plot');
+    assert(adv5.blackLoan.trampled.plotId === 2 && adv5.blackLoan.trampled.cropName === '小麦', 'trampled event details recorded');
+  } else {
+    assert(b.plots[2].cropId === 'wheat', 'no trample keeps crop');
+  }
+  info = N.getBlackLoanInfo(b);
+  assert(info.overdue && info.overdueDays === 1 && info.collectorOut, 'loan marked overdue, collector stays');
+  const part = N.blackRepay(b, 100);
+  assert(part.ok && !part.cleared && part.remaining === 290 && b.blackloan.active && b.blackloan.due === 290, 'partial repay reduces due, loan stays active');
+  const adv6 = A.advanceDay(b);
+  assert(adv6.blackLoan && adv6.blackLoan.overdueDays === 2 && b.blackloan.due === 320, 'second overdue night stacks +30 and overdueDays=2');
+  b.coins += 1000;
+  const coinsBeforeClear = b.coins;
+  const all = N.blackRepay(b, 100000);
+  assert(all.ok && all.cleared && all.paid === 320 && b.coins === coinsBeforeClear - 320, 'full repay clears loan & deducts exact due');
+  assert(b.blackloan.active === false && N.getActiveNpcs(b).every((n) => n.id !== 'collector'), 'collector leaves after full repay');
+  assert(N.getBlackLoanInfo(b).canBorrow === true, 'can borrow again after clearing');
+  // 金币不足时讨债人抢光金币（不低于 0）
+  const poor = newGame('challenge'); poor.coins = 10; poor.village.rep = 0;
+  N.blackBorrow(poor, 'small');
+  A.advanceDay(poor); A.advanceDay(poor); A.advanceDay(poor);
+  poor.coins = 5; // 逾期当晚前只剩 5 金币（低于保底 20）
+  const poorNight = A.advanceDay(poor);
+  assert(poorNight.blackLoan.confiscated === 5, 'collector takes all remaining coins when below minimum');
+  assert(poor.coins === 30 && poorNight.safetyNet === 30, 'safety net kicks in after collector leaves you broke');
+  assert(poor.blackloan.due === 360 + 30, 'overdue fee still applied even when broke');
+  assert(poor.village.rep === 0, 'village rep never goes below 0');
+}
+
+// ---------- 16. 后山：亲自上山（实操）核心与快速远征并存 ----------
+section('后山实操/快速远征');
+{
+  const region = REGIONS.backhill;
+  const allIds = new Set([...Object.keys(region.weights), region.eliteId]);
+  assert([...allIds].every((id) => ENEMIES[id] && HILL_COMBAT[id]), 'every hill enemy has HILL_COMBAT tuning');
+  for (const id of allIds) {
+    const c = HILL_COMBAT[id];
+    assert(c.speed > 0 && c.range > 0 && c.windup > 0 && c.recover > 0 && c.radius > 0, `hill combat params valid for ${id}`);
+  }
+  let s = newGame('challenge');
+  s.barn = { radish: 3, wheat: 2 };
+  const leftBefore = s.daily.expeditionsLeft;
+  let st = Hcore.startHillRun(s, { withBento: true });
+  assert(st.ok && st.plan.enemies.length === region.encounters, 'hill run plans 3 encounters');
+  assert(st.plan.enemies.every((e) => ENEMIES[e.enemyId] && e.hp === ENEMIES[e.enemyId].hp && e.atk === ENEMIES[e.enemyId].atk), 'planned enemies use ENEMIES stats');
+  assert(s.daily.expeditionsLeft === leftBefore - 1 && s.stats.expeditions >= 1, 'hill run consumes daily expedition and increments stat');
+  assert(A.countCropUnitsPublic(s) === 3, 'bento consumed 2 crops');
+  assert(st.plan.hpMax > 0 && st.plan.atk > 0 && st.plan.def >= 1, 'player battle plan filled');
+  const plain = newGame('challenge');
+  const stPlain = Hcore.startHillRun(plain, { withBento: false });
+  assert(stPlain.plan.hpMax <= st.plan.hpMax && stPlain.plan.atk <= st.plan.atk, 'bento boosts hill stats');
+  let guard = 10;
+  while (plain.daily.expeditionsLeft > 0 && guard-- > 0) Hcore.startHillRun(plain, { withBento: false });
+  assert(plain.daily.expeditionsLeft === 0 && !Hcore.startHillRun(plain, { withBento: false }).ok, 'hill rejects when daily attempts exhausted');
+
+  s = newGame('challenge'); s.weather = 'sunny'; s.coins = 50; s.barn = {};
+  const st2 = Hcore.startHillRun(s, { withBento: false });
+  const ids = st2.plan.enemies.map((e) => e.enemyId);
+  const xpBefore = s.xp; const coinsStart = s.coins;
+  const resWin = Hcore.settleHillRun(s, { plan: st2.plan, defeated: ids, hpLeft: 21, hpMax: st2.plan.hpMax, withBento: false, retreated: false });
+  assert(resWin.ok && resWin.result.manual === true && resWin.result.retreated === false, 'manual win settles with manual flag');
+  assert(resWin.result.encounters.length === 3 && resWin.result.encounters.every((e) => e.won), '3 won encounters recorded');
+  assert(resWin.result.hpLeft === 21 && resWin.result.hpMax === st2.plan.hpMax, 'hp carried to result');
+  assert(resWin.result.manualBonusCoins === Math.round((resWin.result.coins - resWin.result.manualBonusCoins) * region.manualBonus), 'manual clear bonus = +10% coins');
+  assert(resWin.result.manualBonusXp === Math.round((resWin.result.xp - resWin.result.manualBonusXp) * region.manualBonus), 'manual clear bonus = +10% xp');
+  assert(resWin.result.xp > 0 && resWin.result.coins > 0, 'manual win grants coins & xp');
+  assert(s.coins === coinsStart + resWin.result.coins && s.xp === xpBefore + resWin.result.xp, 'rewards applied to state');
+  assert(resWin.result.totalLoot.some((l) => l.kind === 'coins'), 'loot summary includes coins');
+  assert(!resWin.result.companionUnlocked || s.companions.owned[resWin.result.companionUnlocked], 'companion unlock applied if any');
+
+  s = newGame('challenge'); s.weather = 'sunny'; s.coins = 0; s.barn = {}; s.seeds = {};
+  const st3 = Hcore.startHillRun(s, { withBento: false });
+  const firstId = st3.plan.enemies[0].enemyId;
+  const resRet = Hcore.settleHillRun(s, { plan: st3.plan, defeated: [firstId], hpLeft: 0, hpMax: st3.plan.hpMax, retreated: true, currentEnemyId: st3.plan.enemies[1].enemyId });
+  assert(resRet.ok && resRet.result.retreated === true, 'retreated flagged');
+  assert(resRet.result.encounters.length === 2 && resRet.result.encounters[0].won === true && resRet.result.encounters[1].won === false, 'retreat result has 1 win + 1 retreat entry');
+  assert(resRet.result.manualBonusCoins === 0 && resRet.result.manualBonusXp === 0, 'no clear bonus when retreated');
+  assert(s.coins >= 0, 'retreat still keeps earned loot');
+
+  s = newGame('challenge');
+  const quick = A.runExpedition(s, { withBento: false });
+  assert(quick.ok && quick.result.encounters.length >= 1 && typeof quick.result.coins === 'number' && quick.result.manual === undefined, 'quick auto expedition still works with legacy result');
+  assert(s.daily.expeditionsLeft === GAME.dailyExpeditions - 1, 'quick expedition consumes one attempt');
+  s = newGame('challenge');
+  for (let k = 0; k < 10; k++) {
+    s.daily.expeditionsLeft = 2;
+    const stp = Hcore.startHillRun(s, { withBento: false });
+    const rr = Hcore.settleHillRun(s, { plan: stp.plan, defeated: stp.plan.enemies.map((e) => e.enemyId), hpLeft: 5, hpMax: stp.plan.hpMax, retreated: false });
+    assert(rr.ok, 'repeated manual settle ok');
+  }
+  assert(Object.values(s.seeds).reduce((a, b) => a + b, 0) > 0 && s.xp > 0, 'repeated hill runs accumulate seeds and xp');
+}
+
 // 汇总
-console.log(`\n===== v2.1 测试结果: ${passed} passed, ${failed} failed =====`);
+console.log(`\n===== v2.2 测试结果: ${passed} passed, ${failed} failed =====`);
 process.exit(failed ? 1 : 0);

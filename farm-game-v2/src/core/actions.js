@@ -19,12 +19,12 @@ import {
 } from './state.js';
 import { createRng } from './rng.js';
 import { drawPlayingCard, bjHand, playBaccaratRound, sicboWin } from './cards.js';
-
-const ok = (data = {}) => ({ ok: true, ...data });
-const fail = (msg) => ({ ok: false, msg });
+import { ok, fail, addCoins, addXp, discover } from './ledger.js';
+import { rollEnemyLoot } from './loot.js';
+import { processBlackLoanNight } from './npcs.js';
 
 /** 庄园积分：累积到阈值自动升星并发放一次金币奖励；返回升级后的 tier（没升则 null） */
-function addEstate(state, pts) {
+export function addEstate(state, pts) {
   state.estate = state.estate || { pts: 0, tier: 0 };
   if (state.estate.tier === undefined) state.estate.tier = 0;
   if (!pts) return null;
@@ -44,42 +44,11 @@ export function hasTool(state, toolId) {
 }
 
 // ------------------------------ 通用小工具 ---------------------------------
-function addCoins(state, amount) {
-  state.coins = Math.max(0, state.coins + amount);
-  if (amount > 0) state.stats.coinsEarned += amount;
-  return state.coins;
-}
-
-function addXp(state, amount) {
-  if (!amount) return { leveledUp: false, level: state.level, unlocked: [] };
-  const before = levelInfoForXp(state.xp);
-  state.xp += amount;
-  const after = levelInfoForXp(state.xp);
-  state.level = after.level;
-  const unlocked = [];
-  if (after.level > before.level) {
-    for (const lv of LEVELS) {
-      if (lv.level > before.level && lv.level <= after.level) unlocked.push(lv);
-    }
-  }
-  return { leveledUp: after.level > before.level, level: after.level, unlocked };
-}
-
-function bumpTask(state, id, by = 1) {
+export function bumpTask(state, id, by = 1) {
   const def = DAILY_TASKS.find((t) => t.id === id);
   const task = state.daily?.tasks?.find((t) => t.id === id);
   if (!def || !task) return;
   task.progress = Math.min(def.target, (task.progress || 0) + by);
-}
-
-function discover(state, kind, id, qty = 1) {
-  const cat = (state.codex[kind] ||= {});
-  if (!cat[id]?.discovered) {
-    cat[id] = { discovered: true, count: qty };
-    return true;
-  }
-  cat[id].count = (cat[id].count || 0) + qty;
-  return false;
 }
 
 function cropUnitsCheapest(state, count = 2) {
@@ -93,7 +62,7 @@ function cropUnitsCheapest(state, count = 2) {
   return units.slice(0, count);
 }
 
-function consumeCheapestCrops(state, count = 2) {
+export function consumeCheapestCrops(state, count = 2) {
   const picks = cropUnitsCheapest(state, count);
   if (picks.length < count) return null;
   for (const id of picks) {
@@ -720,43 +689,11 @@ export function runExpedition(state, { withBento = false } = {}) {
       });
       break;
     }
-    // 掉落
-    const loot = [];
-    for (const drop of enemy.drops) {
-      if (!rng.chance(drop.chance)) continue;
-      if (drop.type === 'coins') {
-        let n = rng.int(drop.min, drop.max);
-        if (windy) n = Math.round(n * 1.25);
-        coinsTotal += n;
-        loot.push({ kind: 'coins', name: '金币', qty: n });
-      } else if (drop.type === 'seed') {
-        const qty = drop.qty || 1;
-        state.seeds[drop.id] = (state.seeds[drop.id] || 0) + qty;
-        const crop = CROPS[drop.id];
-        loot.push({ kind: 'seed', id: drop.id, name: `${crop ? crop.name : drop.id}种子`, qty });
-      } else if (drop.type === 'item') {
-        const qty = drop.qty || 1;
-        state.barn[drop.id] = (state.barn[drop.id] || 0) + qty;
-        discover(state, 'materials', drop.id, qty);
-        const mat = MATERIALS[drop.id];
-        loot.push({ kind: 'item', id: drop.id, name: mat ? mat.name : drop.id, qty });
-      } else if (drop.type === 'fry') {
-        const qty = drop.qty || 1;
-        state.fry = state.fry || {};
-        state.fry[drop.id] = (state.fry[drop.id] || 0) + qty;
-        const f = FISH[drop.id];
-        loot.push({ kind: 'fry', id: drop.id, name: `${f ? f.name : drop.id}鱼苗`, qty });
-      } else if (drop.type === 'companion') {
-        if (!state.companions.owned[drop.id]) {
-          state.companions.owned[drop.id] = true;
-          companionUnlocked = drop.id;
-          loot.push({ kind: 'companion', id: drop.id, name: COMPANIONS[drop.id].name, qty: 1 });
-        } else {
-          coinsTotal += 20;
-          loot.push({ kind: 'coins', name: '金币', qty: 20 });
-        }
-      }
-    }
+    // 掉落（与后山实操模式共用 core/loot.js 的结算逻辑）
+    const dropResult = rollEnemyLoot(state, enemy, rng, { windy });
+    const loot = dropResult.loot;
+    coinsTotal += dropResult.coins;
+    if (dropResult.companionUnlocked) companionUnlocked = dropResult.companionUnlocked;
     xpTotal += enemy.xp;
     for (const l of loot) {
       const existing = totalLoot.find((x) => x.name === l.name);
@@ -907,16 +844,22 @@ function recordCasino(state, { kind, stake, payout, extra = {} }) {
 }
 
 export function spinWheel(state, stake) {
+  state.daily.wheelSpins = state.daily.wheelSpins || 0;
+  if (state.daily.wheelSpins >= GAME.dailyWheelSpins) return fail('今天转盘已经转累了，明天再来吧');
   const v = validateBet(state, stake);
   if (!v.ok) return v;
   state.coins -= stake;
+  state.daily.wheelSpins += 1;
   const rng = createRng();
   const idx = rng.int(0, WHEEL_SEGMENTS.length - 1);
   const mult = WHEEL_SEGMENTS[idx];
   const payout = Math.round(stake * mult);
   if (payout > 0) addCoins(state, payout);
   const achievements = recordCasino(state, { kind: 'wheel', stake, payout, extra: { mult } });
-  return ok({ idx, mult, stake, payout, net: payout - stake, achievements });
+  return ok({
+    idx, mult, stake, payout, net: payout - stake, achievements,
+    spinsLeft: Math.max(0, GAME.dailyWheelSpins - state.daily.wheelSpins),
+  });
 }
 
 export function raceBet(state, stake, fishId) {
@@ -1435,6 +1378,7 @@ export function advanceDay(state) {
     tasks: DAILY_TASKS.map((t) => ({ id: t.id, progress: 0, claimed: false })),
     fishCasts: 0,
     expeditionsLeft: GAME.dailyExpeditions + (state.level >= 8 ? 1 : 0),
+    wheelSpins: 0,
   };
   state.delivery = state.delivery || { day: state.day, list: [], carry: [] };
   const carryBack = deliveryCarry(state);
@@ -1451,6 +1395,8 @@ export function advanceDay(state) {
   state.casino.todayDay = state.day;
   state.casino.todayNet = 0;
   resetCasinoTables(state);
+  // 黑市借贷逾期：讨债人夜里上门（抢金币 / 踩田 / 扣村誉 / 加逾期费）
+  const blackLoan = processBlackLoanNight(state);
 
   let safetyNet = 0;
   if (state.coins < SAFETY_NET_THRESHOLD) {
@@ -1471,13 +1417,16 @@ export function advanceDay(state) {
     returnedCarry,
     safetyNet,
     paddyRice,
+    blackLoan,
     dueToday: getNextUnpaidInstallment(state),
   });
 }
 
 // 新手提示/上下文
 export function tutorialHint(state) {
-  if (deliveryCarry(state).length) return '货已装车！到村口牌坊或三轮车旁按 A，开车去送货';
+  const bl = state.blackloan;
+  if (bl?.active && state.day >= bl.dueDay) return '黑市借款到期了！去农田口找讨债人还钱';
+  if (deliveryCarry(state).length) return '货已装车！去村口或车旁按 A 开车送货';
   if (state.day === 1) {
     const ready = state.plots.find((p) => p.cropId && p.growth >= CROPS[p.cropId].days);
     if (ready) return '走到冒星星的田块旁，按 A 收获';
@@ -1485,7 +1434,7 @@ export function tutorialHint(state) {
   }
   if (state.coins < 30) return '金币不多了：去公告栏交订单，或到村口棋牌室碰碰运气……';
   const baitTotal = (state.pond.baits?.worm || 0) + (state.pond.baits?.corn || 0) + (state.pond.baits?.shrimp || 0);
-  if (state.daily.fishCasts < GAME.dailyFishCasts && baitTotal > 0) return '去鱼塘木栈道按 A 钓鱼：蓄力抛竿、辨真假口、按住收线';
-  if ((state.daily.expeditionsLeft || 0) > 0) return '村西北角可以上后山远征，输了也不亏';
-  return '田边木牌可看农田总览；村西农机店能买农机和车；累了回老屋睡觉';
+  if (state.daily.fishCasts < GAME.dailyFishCasts && baitTotal > 0) return '鱼塘栈道按 A 钓鱼：蓄力→辨口→收线';
+  if ((state.daily.expeditionsLeft || 0) > 0) return '后山：可亲自上山实操，或快速远征';
+  return '田边木牌看总览；农机店买农机和车；累了回老屋睡觉';
 }
