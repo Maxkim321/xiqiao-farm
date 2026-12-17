@@ -1,5 +1,7 @@
 # 溪桥小农庄 · Xiqiao Farm
 
+> 🎮 在线试玩（GitHub Pages）：https://maxkim321.github.io/xiqiao-farm/
+
 > 一个跑在浏览器里的 **2.5D 可操控农场经营小游戏原型**：回村承包农场、种田养鱼、开小货车去镇上送货、跟行商与黑市打交道、亲自上后山挥锄打怪，再把小农庄做成五星合作社。
 >
 > **原生 Canvas 2D + 原生 ES Modules，零依赖、零构建、零外部美术/音频资源**（像素画、UI、音效、BGM 全部由代码生成）。
@@ -10,6 +12,8 @@
 ![dependencies](https://img.shields.io/badge/dependencies-0-success)
 ![tests](https://img.shields.io/badge/tests-349%20assertions%20passed-2f6b4f)
 ![tech](https://img.shields.io/badge/JavaScript-ES%20Modules%20%2B%20Canvas%202D-f7df1e?logo=javascript&logoColor=black)
+![deploy](https://github.com/Maxkim321/xiqiao-farm/actions/workflows/deploy.yml/badge.svg)
+![ci](https://github.com/Maxkim321/xiqiao-farm/actions/workflows/ci.yml/badge.svg)
 
 <p align="center">
   <img src="docs/screenshots/01-title.png" width="30%" alt="标题页" />
@@ -265,6 +269,13 @@ python scripts/subset_fonts.py
 
 - Fusion Pixel 12px proportional zh_hans（OFL 1.1）→ `fonts_src/fusion12/fusion-pixel-12px-proportional-zh_hans.ttf.woff2`
 - LXGW WenKai Regular（OFL 1.1）→ `fonts_src/LXGWWenKai-Regular.ttf`
+
+### 线上部署（GitHub Pages + CI/CD）
+
+- **在线试玩**：https://maxkim321.github.io/xiqiao-farm/
+- **自动流程**：`git push` 到 `main` → GitHub Actions 运行 CI 测试（`node --check` 语法检查 + `smoke_v2.mjs` + `sim.mjs`）→ 测试通过后自动构建并把 `farm-game-v2/` 发布到 GitHub Pages（也支持在 Actions 页面手动触发 `workflow_dispatch`）。
+- **更新生效**：GitHub Pages 的 CDN 缓存约 10 分钟；刚推送后若没看到新版，稍等片刻或按 `Ctrl+F5` 强制刷新。
+- **workflow 位置**：`.github/workflows/ci.yml`、`.github/workflows/deploy.yml`（通过 Pages artifact 部署，无需 `gh-pages` 分支）。
 
 ---
 
