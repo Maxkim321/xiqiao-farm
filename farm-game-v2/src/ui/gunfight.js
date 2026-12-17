@@ -537,12 +537,12 @@ export function drawGunfight(app, modal) {
 
   // 底部提示 + 躲避按钮（战斗中）
   if (run.phase === 'fight') {
-    app.fillRoundRect(20, 716, 280, 104, 16, 'rgba(24,25,32,0.55)');
-    app.pixel('点露头的敌人开枪', 36, 742, { size: 15, color: '#FFF4DC', baseline: 'middle' });
-    app.text('敌人头顶红圈 + 瞄准线 = 要开枪了，立刻点「躲避」', 36, 766, { size: 10.5, weight: 500, color: 'rgba(255,244,220,0.78)', baseline: 'middle' });
-    app.text('电脑：1/2/3 开枪 · 空格/Shift 躲避', 36, 788, { size: 10.5, weight: 500, color: 'rgba(255,244,220,0.6)', baseline: 'middle' });
+    app.fillRoundRect(20, H - 138, 280, 104, 16, 'rgba(24,25,32,0.55)');
+    app.pixel('点露头的敌人开枪', 36, H - 112, { size: 15, color: '#FFF4DC', baseline: 'middle' });
+    app.text('敌人头顶红圈 + 瞄准线 = 要开枪了，立刻点「躲避」', 36, H - 88, { size: 10.5, weight: 500, color: 'rgba(255,244,220,0.78)', baseline: 'middle' });
+    app.text('电脑：1/2/3 开枪 · 空格/Shift 躲避', 36, H - 66, { size: 10.5, weight: 500, color: 'rgba(255,244,220,0.6)', baseline: 'middle' });
     // 躲避按钮
-    const dx = 406; const dy = 770; const r = 46;
+    const dx = 406; const dy = H - 84; const r = 46;
     const onCd = run.duckCd > 0;
     const pressed = run.duckT > 0;
     ctx.fillStyle = pressed ? '#1F3A16' : onCd ? '#5a4a3a' : '#7a4a1a';

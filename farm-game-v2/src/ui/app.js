@@ -47,7 +47,7 @@ export class App extends Framework {
     this.screen = 'title';
     this.modals = [];
     this.cam = { x: 0, y: 0 };
-    this.joy = { active: false, id: null, dx: 0, dy: 0, kx: 0, ky: 0, ox: 84, oy: 762, maxR: 46 };
+    this.joy = { active: false, id: null, dx: 0, dy: 0, kx: 0, ky: 0, ox: 84, oy: H - 92, maxR: 46 };
     this.keys = new Set();
     this.path = null;
     this.pendingInteract = null;
@@ -69,7 +69,20 @@ export class App extends Framework {
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => { this.keys.clear(); this.sfx.suspend(); });
+    window.addEventListener('focus', () => this.sfx.resume());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { this.keys.clear(); this.sfx.suspend(); }
+      else this.sfx.resume();
+    });
+    window.addEventListener('pagehide', () => this.sfx.suspend());
+    window.addEventListener('pageshow', () => this.sfx.resume());
+    // 安卓壳 onPause/onResume 双保险钩子
+    window.__farmAudioPause = () => this.sfx.suspend();
+    window.__farmAudioResume = () => this.sfx.resume();
+    this.onResize = () => { if (this.state?.player) this.centerCamera(true); };
+    // 热更新可见提示：启动后异步查新版，只提示一次，不阻塞游玩
+    setTimeout(() => this.checkUpdateToast(), 1800);
   }
 
   // ------------------------------ 状态与存档 ---------------------------------
@@ -79,6 +92,32 @@ export class App extends Framework {
     this.sfx.setBgmEnabled(this.state.settings?.bgm !== false);
     saveGame(this.state);
     this.saved = this.state;
+  }
+
+  /** 查线上 version.json，有新版时 toast 提示（同版本只提示一次，失败静默） */
+  async checkUpdateToast() {
+    try {
+      const url = location.hostname === 'appassets.androidplatform.net'
+        ? 'https://maxkim321.github.io/xiqiao-farm/version.json'
+        : 'version.json';
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const remote = String(data?.version || '').trim();
+      if (!remote || remote === GAME.version) return;
+      const cmp = (a, b) => {
+        const pa = a.split('.').map(Number); const pb = b.split('.').map(Number);
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+          if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+        }
+        return 0;
+      };
+      if (cmp(remote, GAME.version) <= 0) return;
+      const key = 'xiqiao_update_toast_' + remote;
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+      this.toast(`发现新版 v${remote}，正在后台下载，重启游戏后生效`, { kind: 'gold', duration: 4.5 });
+    } catch { /* 离线或无更新文件：静默 */ }
   }
 
   toastMsg(msg, kind = 'info') {
@@ -250,12 +289,12 @@ export class App extends Framework {
 
   joyBase() {
     const cfg = this.controlCfg();
-    return { x: cfg.mirror ? W - 84 : 84, y: 762, r: 48 * cfg.scale, maxR: 46 * cfg.scale, knob: 22 * cfg.scale };
+    return { x: cfg.mirror ? W - 84 : 84, y: H - 92, r: 48 * cfg.scale, maxR: 46 * cfg.scale, knob: 22 * cfg.scale };
   }
 
   interactButton() {
     const cfg = this.controlCfg();
-    return { x: cfg.mirror ? 74 : 406, y: 758, r: 44 * cfg.scale };
+    return { x: cfg.mirror ? 74 : 406, y: H - 96, r: 44 * cfg.scale };
   }
 
   /** 手指落点是否属于“移动区”：跟随模式下左下半区任意位置都算（镜像时换到右侧） */
@@ -266,7 +305,7 @@ export class App extends Framework {
       return side && p.y > 360;
     }
     const side = cfg.mirror ? p.x > W - 210 : p.x < 210;
-    return side && p.y > 600;
+    return side && p.y > H - 254;
   }
 
   startJoy(p, pointerId) {

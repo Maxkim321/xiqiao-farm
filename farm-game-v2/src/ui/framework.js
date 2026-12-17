@@ -1,11 +1,25 @@
 // ---------------------------------------------------------------------------
 // v2 Canvas UI 框架：像素/楷体双字体、木框/纸片面板、硬阴影、大触控、多指输入、按住检测
-// 逻辑分辨率 480×854，内部按 2x 渲染。
+// 逻辑宽固定 480，逻辑高按屏幕比例自适应（854~1120），内部按 2x 渲染。
 // ---------------------------------------------------------------------------
 import { drawSprite } from './sprites.js';
 
 export const W = 480;
-export const H = 854;
+export const BASE_H = 854;
+export const MAX_H = 1120;
+export let H = BASE_H;
+
+/** 设置逻辑高度（长屏手机自适应）；各 UI 模块 import 的 H 是 live binding，会同步更新 */
+export function setLogicalHeight(h) {
+  H = Math.max(BASE_H, Math.min(MAX_H, Math.round(h) || BASE_H));
+  return H;
+}
+
+/** 按窗口比例计算逻辑高度：普通/桌面比例保持 854，长屏拉高填满 */
+export function logicalHeightForViewport(vw, vh) {
+  if (!vw || !vh) return BASE_H;
+  return setLogicalHeight((W * vh) / vw);
+}
 export const FONT_PIXEL = '"Fusion12", "PingFang SC", "Microsoft YaHei", sans-serif';
 export const FONT_BODY = '"WenKai", "Fusion12", "PingFang SC", "Microsoft YaHei", sans-serif';
 export const FONT = FONT_BODY;
@@ -48,8 +62,7 @@ export class Framework {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.renderScale = renderScale;
-    canvas.width = W * renderScale;
-    canvas.height = H * renderScale;
+    this.fitToWindow();
     this.ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.textBaseline = 'alphabetic';
@@ -74,6 +87,30 @@ export class Framework {
     this.onPointerUp = null;
 
     this._bindEvents();
+    const onResize = () => this.fitToWindow();
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+  }
+
+  /** 按窗口比例适配逻辑高度并同步 canvas 像素尺寸与 CSS 尺寸（不拉伸、不裁切） */
+  fitToWindow() {
+    const vw = window.innerWidth || W;
+    const vh = window.innerHeight || BASE_H;
+    logicalHeightForViewport(vw, vh);
+    const scale = Math.min(vw / W, vh / H);
+    this.canvas.width = W * this.renderScale;
+    this.canvas.height = H * this.renderScale;
+    this.canvas.style.width = `${Math.floor(W * scale)}px`;
+    this.canvas.style.height = `${Math.floor(H * scale)}px`;
+    this.canvas.style.aspectRatio = `${W} / ${H}`;
+    const fills = Math.abs(W * scale - vw) < 2 && Math.abs(H * scale - vh) < 2;
+    this.canvas.classList.toggle('fullscreen-fill', fills);
+    if (this.ctx) {
+      this.ctx.setTransform(this.renderScale, 0, 0, this.renderScale, 0, 0);
+      this.ctx.imageSmoothingEnabled = false;
+    }
+    if (this.onResize) this.onResize(H);
   }
 
   // ------------------------------ 输入 --------------------------------------
