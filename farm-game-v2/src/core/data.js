@@ -6,12 +6,12 @@
 export const GAME = {
   title: '溪桥小农庄',
   subtitle: '慢生活农场物语',
-  version: '2.5.0',
+  version: '2.6.0',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
   maxPlots: 20,
   plotsPerExpansion: 3,
-  dailyFishCasts: 4,
+  dailyFishCasts: 4, // v2.6 起钓鱼不限次数（保留字段兼容旧存档）
   dailyExpeditions: 2,
   dailyWheelSpins: 5, // 流动棋牌车：每日限转 5 次
   fishPerPondHarvest: 2,
@@ -629,3 +629,106 @@ export const GUNFIGHT = {
   duckTime: 0.75,         // 躲避无敌时间
   duckCd: 1.0,            // 躲避冷却
 };
+
+// ------------------------------ 河边地笼 / 电鱼（v2.6） -----------------------
+// 河边现实感网鱼：地笼（笼网）傍晚下网、睡一觉次日前收网；饵料决定渔获档次
+export const RIVER_NETS = {
+  readyDays: 1,
+  spots: [
+    { id: 'west', name: '河湾西岸' },
+    { id: 'east', name: '桥东河岸' },
+    { id: 'south', name: '野集河滩' },
+  ],
+  baits: [
+    { id: 'none', name: '空笼', short: '空笼', desc: '不放饵：只抓路过的小鱼。' },
+    { id: 'worm', name: '蚯蚓饵', short: '蚯蚓', desc: '基础饵：鲫鱼、鲤鱼、草鱼都可能进笼。' },
+    { id: 'corn', name: '玉米饵', short: '玉米', desc: '草食鱼更爱：草鱼、鲤鱼概率更高。' },
+    { id: 'shrimp', name: '虾米饵', short: '虾米', desc: '肉食鱼更爱：鲈鱼、河豚、锦鲤、月光鱼。' },
+  ],
+  tables: {
+    none: { min: 1, max: 1, weights: { crucian: 55, carp: 25, grasscarp: 15, silverfish: 5 } },
+    worm: { min: 1, max: 2, weights: { crucian: 36, carp: 28, grasscarp: 22, silverfish: 9, bass: 5 } },
+    corn: { min: 1, max: 2, weights: { crucian: 22, carp: 30, grasscarp: 36, silverfish: 5, bass: 7 } },
+    shrimp: { min: 2, max: 3, weights: { crucian: 14, carp: 22, grasscarp: 22, silverfish: 10, bass: 18, puffer: 8, koi: 4, moonfish: 2 } },
+  },
+};
+
+// 黑市电鱼：来鱼快、收益高，但约 20% 概率触电落水被河水冲走
+export const ELECTRO = {
+  machinePrice: 480,
+  batteryPrice: 40,
+  maxBatteries: 9,
+  successRate: 0.80,
+  disasterRate: 0.20,
+  catchMin: 2,
+  catchMax: 3,
+  weights: { crucian: 16, carp: 20, grasscarp: 24, silverfish: 14, bass: 12, puffer: 6, koi: 6, moonfish: 2 },
+  coinLossRate: 0.30,   // 落水：损失现有金币 30%
+  coinLossMin: 50,
+  repLoss: 3,           // 村誉 -3
+  desc: '黑市改装的电鱼机：通一下电就是好几条鱼；但 20% 概率触电落水，损失 30% 金币、村誉 -3、剩余电瓶全丢。',
+};
+
+// ------------------------------ 游戏公告 / 版本更新记录 ------------------------
+export const CHANGELOG = [
+  {
+    version: '2.6.0', date: '2026-12-17', title: '钓鱼不限次 · 2.5D 钓鱼 · 河边地笼 · 电鱼与游戏公告',
+    items: [
+      '钓鱼取消每日次数限制：只要有饵料就能一直钓，不再“今天钓累了”。',
+      '钓鱼新增多段假口：浮标会先轻轻点动/假晃，真口才猛沉+水花；场景升级为 2.5D 岸钓视角。',
+      '河边新增 3 处地笼（渔网）：空笼/蚯蚓/玉米/虾米可选，睡一觉次日前收网。',
+      '黑市新增违禁电鱼机与电瓶：来鱼快，但约 20% 概率触电落水被河水冲走（损失金币 / 村誉 / 电瓶）。',
+      '公告栏新增「游戏公告」：可查看当前与历史版本更新；版本更新后首次进入会自动弹出。',
+    ],
+  },
+  {
+    version: '2.5.0', date: '2026-12-17', title: '鱼塘钓鱼入口修复 · 手机化提示 · 跟手摇杆',
+    items: [
+      '修复鱼塘交互点缺失：木栈道出现「点 鱼塘」，钓鱼流程恢复正常。',
+      '去掉手机端「按 A」提示：气泡与右下互动键统一改为「点」。',
+      '王者荣耀式跟随手指摇杆（移动区任意位置按下拖动）。',
+      '设置新增：摇杆方式、按键大小（小/标准/大）、左右镜像布局；村庄与后山通用。',
+    ],
+  },
+  {
+    version: '2.4.0', date: '2026-12-17', title: '过桥出村 · 村外野集黑市 · 后山闪避重做',
+    items: [
+      '地图扩到 44×48：出村口过木桥可到河对岸「村外野集」，黑市与军火搬到村外。',
+      '河水不再能踩水过河，只能走木桥；新增河鲜摊、乌篷船、野集木牌。',
+      '后山实操闪避重做：朝摇杆方向翻滚、无方向自动远离敌人、残影 + 无敌帧 + 冷却环。',
+      '挥锄/闪避按下即触发、支持按住连挥、辅助瞄准；敌人前摇更易读。',
+    ],
+  },
+  {
+    version: '2.3.0', date: '2026-12-17', title: '黑市军火与村口枪战',
+    items: [
+      '黑市军火：老式猎枪 / 左轮手枪 / 半自动步枪 + 子弹。',
+      '讨债人上门可「拔枪硬刚」：黄昏掩体射击，点敌人开枪、抬手红圈时躲避。',
+      '赢：欠款减半 + 宽限 2 天；输：被抢 10% 金币；撤退只耗子弹。',
+    ],
+  },
+  {
+    version: '2.2.0', date: '2026-12-17', title: '村庄来客 · 黑市与讨债人 · 后山双模式',
+    items: [
+      '行商老赵每日轮换特供；流动棋牌车每 3 天来一次摆「鱼群转盘」。',
+      '黑市借贷、黑市收购、黑市尖货；逾期讨债人上门抢金币、踩田、扣村誉。',
+      '后山双模式：亲自上山实操（挥锄/闪避）与快速远征自动结算。',
+    ],
+  },
+  {
+    version: '2.1.0', date: '2026-12-17', title: '长期经营 · 公路送货 · 棋牌室重做 · BGM',
+    items: [
+      '农田 6→20 块、农机具、三辆车、庄园评级与 Lv.15 长期经营。',
+      '送货站接单装车 + 伪 3D 公路驾驶小游戏（障碍、完好度、小费）。',
+      '标准 21 点 / 骰宝 / 押庄闲重做；4 首程序化 BGM；农事手册。',
+    ],
+  },
+  {
+    version: '2.0.0', date: '2026-12-17', title: '2.5D 可操控村庄重制',
+    items: [
+      '3/4 斜俯视可操控溪桥村：摇杆 / 点地寻路 / 互动键。',
+      '四段式钓鱼、稻鱼共生、轮作、节气、加工坊、订单、银行、村誉。',
+      '像素字体与纸片木框 UI 全面翻新。',
+    ],
+  },
+];

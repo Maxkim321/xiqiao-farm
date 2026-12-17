@@ -1,9 +1,10 @@
-// v2.5 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
+// v2.6 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
 // 用固定种子接管 Math.random，保证每次运行的断言数/结果完全一致
 import * as A from '../src/core/actions.js';
 import * as N from '../src/core/npcs.js';
 import * as Hcore from '../src/core/hill.js';
 import * as Gcore from '../src/core/gunfight.js';
+import * as Net from '../src/core/nets.js';
 import {
   newGame, getNextUnpaidInstallment, getDueToday, getTotalDebt, isPaddyPlot,
   generateDeliveriesFor, estateInfo, getActiveVehicle, deliveryCarry, migrateState,
@@ -12,7 +13,7 @@ import {
   CROPS, FISH, ITEMS, BAITS, RECIPES, GAME, BLACKJACK, VILLAGE_REP, solarTermForDay,
   SICBO_BETS, BACCARAT_BETS, TOOLS, VEHICLES, ESTATE_TIERS, DESTINATIONS, DRIVE,
   WHEEL_SEGMENTS, WHEEL_META, MERCHANT_STOCK, BLACK_MARKET, NPC_DEFS, HILL_COMBAT, ENEMIES, REGIONS,
-  GUNS, GUN_ORDER, GUNFIGHT,
+  GUNS, GUN_ORDER, GUNFIGHT, CHANGELOG, ELECTRO, RIVER_NETS,
 } from '../src/core/data.js';
 import {
   drawPlayingCard, bjHand, bjCardValue, playBaccaratRound, sicboWin,
@@ -184,6 +185,7 @@ let cast = A.beginFishingCast(s, { power: 20, baitId: 'worm' });
 assert(cast.ok && cast.cast.depth === 0 && cast.cast.depthName === '近岸', 'near cast depth');
 assert(s.pond.baits.worm === 3 && s.daily.fishCasts === 1, 'bait & cast consumed');
 assert(cast.cast.events.some((e) => e.type === 'real'), 'cast has real bite event');
+assert(cast.cast.events.filter((e) => e.type === 'fake').length >= 1 && cast.cast.events[cast.cast.events.length - 1].type === 'real', 'v2.6 cast has fake nibbles before the real bite');
 assert(cast.cast.biteWindow > 0 && cast.cast.zone > 0 && cast.cast.speed > 0, 'difficulty params present');
 const mid = A.beginFishingCast(s, { power: 50, baitId: 'worm' });
 assert(mid.ok && mid.cast.depth === 1, 'mid depth');
@@ -191,7 +193,13 @@ const far = A.beginFishingCast(s, { power: 80, baitId: 'worm' });
 assert(far.ok && far.cast.depth === 2 && far.cast.depthName === '远水', 'far depth');
 const fourth = A.beginFishingCast(s, { power: 50, baitId: 'worm' });
 assert(fourth.ok && s.daily.fishCasts === 4, '4th cast allowed');
-assert(!A.beginFishingCast(s, { power: 50, baitId: 'worm' }).ok, 'daily cast limit (4) enforced');
+s.pond.baits.worm = 6;
+const fifth = A.beginFishingCast(s, { power: 50, baitId: 'worm' });
+const sixth = A.beginFishingCast(s, { power: 50, baitId: 'worm' });
+assert(fifth.ok && sixth.ok && s.daily.fishCasts === 6, 'v2.6 unlimited daily casts (5th/6th allowed)');
+assert(s.pond.baits.worm === 4, 'casts still consume 1 bait each');
+s.pond.baits.worm = 0;
+assert(!A.beginFishingCast(s, { power: 50, baitId: 'worm' }).ok, 'no bait fails (bait-limited, not daily limit)');
 const s2 = newGame('challenge');
 assert(!A.beginFishingCast(s2, { power: 50, baitId: 'shrimp' }).ok, 'no shrimp bait fails');
 {
@@ -868,6 +876,83 @@ section('黑市军火/枪战');
   assert(mig.stats.gunfights === 0 && mig.stats.gunfightWins === 0, 'old save gets gunfight stats defaults');
 }
 
+// ---------- 18. 河边地笼 / 电鱼 / 游戏公告（v2.6） ----------
+section('河边地笼/电鱼/游戏公告');
+{
+  const s = newGame('challenge');
+  s.pond.baits = { worm: 2, corn: 0, shrimp: 1 };
+  assert(!Net.buyElectroBattery(s, 1).ok, 'electro battery requires machine first');
+  assert(!Net.collectRiverNet(s, 'west').ok, 'cannot collect an empty net spot');
+  const r1 = Net.setRiverNet(s, 'west', 'none');
+  assert(r1.ok && Net.netStatus(s, 'west').state === 'soaking', 'empty net can be set (soaking)');
+  assert(!Net.setRiverNet(s, 'west', 'worm').ok, 'occupied net spot cannot be set again');
+  const r2 = Net.setRiverNet(s, 'east', 'worm');
+  assert(r2.ok && s.pond.baits.worm === 1, 'worm bait net consumes 1 bait');
+  assert(!Net.setRiverNet(s, 'south', 'corn').ok, 'net rejects bait with zero stock');
+  assert(!Net.collectRiverNet(s, 'east').ok, 'net cannot be collected on the same day');
+  const adv = A.advanceDay(s);
+  assert(adv.ok && adv.netsReady >= 2, 'advanceDay reports ready river nets');
+  assert(Net.netStatus(s, 'east').state === 'ready' && Net.readyNetIds(s).length >= 2, 'nets become ready next morning');
+  const beforeFish = Object.values(s.barn).reduce((a, b) => a + b, 0);
+  const col = Net.collectRiverNet(s, 'east');
+  assert(col.ok && col.total >= 1 && col.catches.length >= 1, 'collecting a ready net returns fish');
+  const afterFish = Object.values(s.barn).reduce((a, b) => a + b, 0);
+  assert(afterFish === beforeFish + col.total, 'net catch goes into barn');
+  assert(!s.riverNets.east && Net.netStatus(s, 'east').state === 'empty', 'collecting clears the net spot');
+
+  // 电鱼：购买、成功、翻车（固定种子必然两种都会出现）
+  assert(!Net.useElectro(s).ok, 'cannot electro without a machine');
+  s.coins = 0;
+  assert(!Net.buyElectroMachine(s).ok, 'cannot buy electro machine when broke');
+  s.coins = 2000;
+  const bm = Net.buyElectroMachine(s);
+  assert(bm.ok && s.coins === 2000 - ELECTRO.machinePrice && s.electro.owned, 'buy electro machine deducts 480');
+  const bbat = Net.buyElectroBattery(s, 1);
+  assert(bbat.ok && s.electro.batteries === 1 && s.coins === 2000 - ELECTRO.machinePrice - ELECTRO.batteryPrice, 'buy electro battery deducts 40');
+  s.village.rep = 30;
+  let sawSuccess = false, sawDisaster = false, guard = 0;
+  while ((!sawSuccess || !sawDisaster) && guard++ < 80) {
+    if (s.electro.batteries < 1) {
+      s.coins = Math.max(s.coins, 4000);
+      if (!Net.buyElectroBattery(s, 1).ok) break;
+    }
+    s.coins = Math.max(s.coins, 4000);
+    s.village.rep = Math.max(s.village.rep || 0, 3);
+    const coinsBefore = s.coins;
+    const repBefore = s.village.rep;
+    const batsBefore = s.electro.batteries;
+    const res = Net.useElectro(s);
+    assert(res.ok, 'electro use resolves');
+    if (res.disaster) {
+      sawDisaster = true;
+      const expectLoss = Math.min(coinsBefore, Math.max(ELECTRO.coinLossMin, Math.floor(coinsBefore * ELECTRO.coinLossRate)));
+      assert(res.coinsLost === expectLoss && s.coins === coinsBefore - expectLoss, 'electro disaster loses 30% coins (min 50)');
+      assert(res.batteriesLost === batsBefore - 1 && res.batteriesLeft === 0 && s.electro.batteries === 0, 'electro disaster washes away remaining batteries');
+      assert(s.village.rep === Math.max(0, repBefore - ELECTRO.repLoss), 'electro disaster deducts village rep');
+    } else {
+      sawSuccess = true;
+      assert(res.total >= ELECTRO.catchMin && res.total <= ELECTRO.catchMax && res.catches.length >= 1, 'electro success catches 2-3 fish');
+    }
+  }
+  assert(sawSuccess && sawDisaster, 'electro can both succeed and flip over in the river');
+  assert(s.stats.electroUses >= 2 && s.stats.electroDisasters >= 1, 'electro usage/disaster stats tracked');
+  s.electro.batteries = ELECTRO.maxBatteries;
+  assert(!Net.buyElectroBattery(s, 1).ok, 'electro batteries capped at max');
+
+  // 游戏公告 & 版本提示
+  assert(CHANGELOG[0].version === GAME.version, 'changelog newest entry is current version');
+  assert(CHANGELOG.length >= 7 && CHANGELOG.some((e) => e.version === '2.4.0') && CHANGELOG.every((e) => e.items.length > 0), 'changelog keeps full version history');
+  assert(s.flags.seenVersion === GAME.version, 'new game marks current version as seen');
+
+  const oldSave = newGame('challenge');
+  delete oldSave.riverNets; delete oldSave.electro; delete oldSave.flags.seenVersion;
+  delete oldSave.stats.netsSet; delete oldSave.stats.electroUses; delete oldSave.stats.electroDisasters;
+  const mig = migrateState(oldSave);
+  assert(mig.riverNets && typeof mig.riverNets === 'object' && mig.electro && mig.electro.owned === false && mig.electro.batteries === 0, 'old save gets empty nets + electro defaults');
+  assert(mig.flags.seenVersion === undefined, 'old save without seenVersion will trigger the update notice once');
+  assert(RIVER_NETS.spots.length === 3 && RIVER_NETS.tables.shrimp.max >= 2, 'river net config: 3 spots and bait tiers');
+}
+
 // 汇总
-console.log(`\n===== v2.5 测试结果: ${passed} passed, ${failed} failed =====`);
+console.log(`\n===== v2.6 测试结果: ${passed} passed, ${failed} failed =====`);
 process.exit(failed ? 1 : 0);

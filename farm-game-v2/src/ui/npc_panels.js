@@ -8,9 +8,10 @@ import { drawSprite, drawFish } from './sprites.js';
 import * as A from '../core/actions.js';
 import * as N from '../core/npcs.js';
 import {
-  WHEEL_SEGMENTS, WHEEL_META, BET_AMOUNTS, BLACK_MARKET, NPC_DEFS, GAME, GUNS, GUN_ORDER, GUNFIGHT,
+  WHEEL_SEGMENTS, WHEEL_META, BET_AMOUNTS, BLACK_MARKET, NPC_DEFS, GAME, GUNS, GUN_ORDER, GUNFIGHT, ELECTRO,
 } from '../core/data.js';
 import * as Gcore from '../core/gunfight.js';
+import * as NetCore from '../core/nets.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -258,7 +259,7 @@ export function drawBlackMarket(app, modal) {
   const offers = N.blackMarketOffers(s);
   const goods = BLACK_MARKET.goods;
   const loanH = info.active ? 122 : 34 + BLACK_MARKET.loans.length * 96 + 8;
-  const contentH = 8 + 52 + 12 + loanH + 12 + 30 + offers.length * 78 + 12 + 30 + goods.length * 88 + 12 + 30 + GUN_ORDER.length * 96 + 76 + 36;
+  const contentH = 8 + 52 + 12 + loanH + 12 + 30 + offers.length * 78 + 12 + 30 + goods.length * 88 + 12 + 30 + GUN_ORDER.length * 96 + 76 + 12 + 184 + 36;
   app.sheet(modal, {
     title: '黑市',
     sub: '灰帽商人 · 村外野集 · 借钱收货，只认金币',
@@ -442,8 +443,77 @@ export function drawBlackMarket(app, modal) {
       },
     });
     y += 76;
+
+    // 违禁渔具（v2.6）：电鱼机 + 电瓶；河边渔具面板使用，有落水风险
+    const el = NetCore.electroInfo(s);
+    app.pixel('违禁渔具', 22, y + 10, { size: 18, color: '#8f3129', baseline: 'middle' });
+    app.text('电鱼机 · 黑市不保修 · 下河有风险', 112, y + 11, { size: 11.5, weight: 500, color: '#8a4a3a', baseline: 'middle' });
+    y += 28;
+    app.panel(14, y, 452, 92, { fill: '#fbe9e3', border: '#d3978a', radius: 12, line: 2.2, lift: 2, shadow: 'rgba(58,42,30,0.12)' });
+    app.fillRoundRect(24, y + 14, 64, 62, 11, 'rgba(255,255,255,0.55)');
+    drawElectroIcon(app, 56, y + 45);
+    if (!el.owned) {
+      app.pixel('电鱼机', 100, y + 24, { size: 18, color: C.ink, baseline: 'middle' });
+      app.text(`${ELECTRO.machinePrice} 金 · 附送 0 电瓶（另买 ${ELECTRO.batteryPrice} 金/节）`, 100, y + 46, { size: 11.2, weight: 600, color: '#8a5a1c', baseline: 'middle' });
+      app.paragraph('来鱼快：电一下 2–3 条鱼；约 20% 概率触电落水被河水冲走，损失 30% 金币、村誉 -3、剩余电瓶。', 100, y + 55, 250, { size: 10.5, weight: 500, color: C.inkSoft, lineHeight: 14.5, maxLines: 2 });
+      app.button({
+        x: 356, y: y + 24, w: 98, h: 44, label: s.coins >= ELECTRO.machinePrice ? `买 ${ELECTRO.machinePrice}` : '金币不足',
+        style: s.coins >= ELECTRO.machinePrice ? 'danger' : 'secondary', size: 14,
+        disabled: s.coins < ELECTRO.machinePrice, id: 'bm:electro:machine',
+        onClick: () => {
+          const res = NetCore.buyElectroMachine(s);
+          if (!app.handleResult(res)) return;
+          app.sfx.play('order');
+          app.toastMsg('买到电鱼机！再去河边渔网点（地笼面板）下河电鱼；记得配几节电瓶', 'success');
+        },
+      });
+    } else {
+      app.pixel('电鱼机（已拥有）', 100, y + 22, { size: 16, color: C.ink, baseline: 'middle' });
+      app.pill(100 + app.measurePixel('电鱼机（已拥有）', 16) + 6, y + 11, 64, 21, { fill: '#e6dcc4', text: `电瓶×${el.batteries}`, color: '#5a3a2a', size: 10.5 });
+      app.text(`电瓶 ${el.batteries}/${el.maxBatteries} · ${ELECTRO.batteryPrice} 金/节（河边渔具面板使用）`, 100, y + 44, { size: 11.2, weight: 600, color: '#7a3a2e', baseline: 'middle' });
+      app.text(`约 ${Math.round(ELECTRO.disasterRate * 100)}% 概率触电落水：损失 ${Math.round(ELECTRO.coinLossRate * 100)}% 金币 + 村誉 -${ELECTRO.repLoss} + 剩余电瓶`, 100, y + 64, { size: 10.2, weight: 600, color: '#9c3a28', baseline: 'middle' });
+      const canBat = el.batteries < el.maxBatteries && s.coins >= ELECTRO.batteryPrice;
+      app.button({
+        x: 356, y: y + 24, w: 98, h: 44, label: el.batteries >= el.maxBatteries ? '带满了' : `电瓶 ${ELECTRO.batteryPrice}`,
+        style: canBat ? 'primary' : 'secondary', size: 13.5, disabled: !canBat, id: 'bm:electro:battery',
+        onClick: () => {
+          const res = NetCore.buyElectroBattery(s, 1);
+          if (!app.handleResult(res)) return;
+          app.sfx.play('coin');
+          app.toastMsg(`买了 1 节电瓶（现有 ${res.batteries} 节）`, 'success');
+        },
+      });
+    }
+    y += 104;
+    app.paragraph('电鱼机买好后，到河边任意「河边地笼」点位打开河边渔具面板即可使用。电鱼是黑市违禁渔具，翻车了灰帽哥可不负责。', 22, y, 436, { size: 10.5, weight: 500, color: C.muted, lineHeight: 15, maxLines: 2, align: 'center' });
+    y += 40;
     app.text('灰帽哥常驻村外野集（过木桥往南），下雨也摆摊。', W / 2, y + 8, { size: 11.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
   });
+}
+
+// ------------------------------ 电鱼机小图标（v2.6） --------------------------
+function drawElectroIcon(app, cx, cy) {
+  const ctx = app.ctx;
+  // 电瓶箱
+  app.fillRoundRect(cx - 22, cy - 6, 28, 24, 5, '#3a3a44');
+  app.fillRoundRect(cx - 19, cy - 3, 22, 18, 4, '#52546a');
+  ctx.fillStyle = '#c9473a';
+  ctx.fillRect(cx - 15, cy - 12, 5, 7);
+  ctx.fillStyle = '#c9473a';
+  ctx.beginPath(); ctx.arc(cx + 3, cy - 9, 3.5, 0, Math.PI * 2); ctx.fill();
+  // 电线与电极杆
+  ctx.strokeStyle = '#e8b84a';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(cx + 6, cy + 4); ctx.quadraticCurveTo(cx + 22, cy + 10, cx + 28, cy - 12); ctx.stroke();
+  ctx.strokeStyle = '#8a8a9a';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cx + 28, cy - 12); ctx.lineTo(cx + 28, cy - 24); ctx.stroke();
+  // 电火花
+  ctx.strokeStyle = '#ffe36b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx + 22, cy - 28); ctx.lineTo(cx + 28, cy - 22); ctx.lineTo(cx + 23, cy - 20); ctx.lineTo(cx + 32, cy - 14);
+  ctx.stroke();
 }
 
 // ------------------------------ 军火小图标 -----------------------------------

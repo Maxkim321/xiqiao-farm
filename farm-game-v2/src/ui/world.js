@@ -56,6 +56,13 @@ export const NPC_SPOTS = {
   farmgate: { x: 704, y: 478 },  // 农田入口东侧
 };
 
+// v2.6 河边地笼（渔网）点位：x/y 玩家站立点，netX/netY 河里的网，side 决定气泡/朝向
+export const NET_SPOTS = {
+  west: { x: 496, y: 912, r: 56, bx: 496, by: 876, netX: 496, netY: 964, sortY: 964, side: 'north' },
+  east: { x: 1120, y: 912, r: 56, bx: 1120, by: 876, netX: 1120, netY: 964, sortY: 964, side: 'north' },
+  south: { x: 880, y: 1042, r: 56, bx: 880, by: 1008, netX: 880, netY: 976, sortY: 976, side: 'south' },
+};
+
 /** 是否在南坡新田区域内（用于清理树木/装饰） */
 function inSouthField(tx, ty) {
   return tx >= 2 && tx <= 14 && ty >= 22 && ty <= 28;
@@ -1434,6 +1441,10 @@ export function drawWorld(app, world, cam, t) {
     const spot = NPC_SPOTS[npc.spot] || NPC_SPOTS.plaza;
     ents.push({ sortY: spot.y, npc, spot });
   }
+  // v2.6 河边地笼（渔网）：空位 / 泡着等明早 / 有货可收 三种状态
+  for (const [nid, nspot] of Object.entries(NET_SPOTS)) {
+    ents.push({ sortY: nspot.sortY ?? nspot.y, net: { id: nid, sp: nspot, entry: state.riverNets?.[nid] || null } });
+  }
   // 三轮车静态停放
   ents.push({ sortY: 704, trikeParked: true });
   const moving = app.playerMoving;
@@ -1460,6 +1471,8 @@ export function drawWorld(app, world, cam, t) {
       drawTricycle(app, 384, 704, false, false);
     } else if (e.npc) {
       drawNpc(app, e.npc, e.spot, t);
+    } else if (e.net) {
+      drawRiverNet(app, e.net.id, e.net.sp, e.net.entry, state, t);
     } else drawObject(app, e.o, t, state);
   }
 
@@ -1491,6 +1504,92 @@ function drawObject(app, o, t, state) {
 // ---------------------------------------------------------------------------
 // v2.2 村庄来客（NPC）绘制：每种来客有自己的小招牌标签，方便一眼认出
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// v2.6 河边地笼（渔网）绘制
+// ---------------------------------------------------------------------------
+function drawRiverNet(app, id, sp, entry, state, t) {
+  const ctx = app.ctx;
+  const x = sp.netX;
+  const y = sp.netY;
+  const set = !!entry;
+  const ready = set && state.day >= (entry.readyDay || 0);
+  const bob = Math.sin(t * 2.1 + x * 0.03) * 1.3;
+  // 两根插在水里的竹竿
+  px(app, x - 54, y - 14, 4, 26, '#7a5a3c');
+  px(app, x + 50, y - 14, 4, 26, '#7a5a3c');
+  px(app, x - 54, y - 14, 1.5, 26, '#a9714b');
+  px(app, x + 50, y - 14, 1.5, 26, '#a9714b');
+  // 水里的网衣（半透明网格）
+  if (set) {
+    ctx.fillStyle = 'rgba(22,52,64,0.26)';
+    ctx.beginPath();
+    ctx.moveTo(x - 52, y - 4);
+    ctx.lineTo(x + 50, y - 4);
+    ctx.lineTo(x + 42, y + 24 + bob);
+    ctx.lineTo(x - 42, y + 24 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232,215,176,0.36)';
+    ctx.lineWidth = 1;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x + i * 16, y - 4);
+      ctx.lineTo(x + i * 14, y + 24 + bob);
+      ctx.stroke();
+    }
+    for (let j = 0; j < 3; j++) {
+      const yy = y + 2 + j * 8 + bob * (j / 3);
+      ctx.beginPath();
+      ctx.moveTo(x - 50 + j * 2, yy);
+      ctx.lineTo(x + 48 - j * 2, yy);
+      ctx.stroke();
+    }
+  }
+  // 浮标绳
+  ctx.strokeStyle = set ? '#e8d7b0' : 'rgba(232,215,176,0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - 52, y - 6);
+  ctx.quadraticCurveTo(x, y + (set ? 3 : 9) + bob, x + 50, y - 6);
+  ctx.stroke();
+  // 浮子（红白相间的小浮球）
+  for (let i = 0; i < 5; i++) {
+    const fx = x - 40 + i * 20;
+    const fy = y - 6 + Math.sin((i / 4) * Math.PI) * (set ? 8 : 6) + bob;
+    circle(app, fx, fy, 4.2, i % 2 === 0 ? '#e8675a' : '#FFF4DC');
+    circle(app, fx - 1, fy - 1, 1.4, 'rgba(255,255,255,0.5)');
+  }
+  if (ready) {
+    // 有货：冒泡 + 蹦跶的鱼影 + 提示 ! 小牌
+    const ph = (t * 1.3 + x * 0.01) % 1;
+    ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - ph)})`;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 2; i++) {
+      const rx = 10 + ((t * 18 + i * 14) % 26);
+      ctx.beginPath(); ctx.ellipse(x - 16 + i * 30, y + 14, rx, rx * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    const jump = Math.max(0, Math.sin(t * 2.4 + x * 0.05));
+    const fx = x + 12;
+    const fy = y + 6 - jump * 16;
+    ctx.fillStyle = '#f2b441';
+    ctx.beginPath(); ctx.ellipse(fx, fy, 8, 3.5, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(fx - 6, fy + 1); ctx.lineTo(fx - 12, fy - 3); ctx.lineTo(fx - 11, fy + 5); ctx.closePath(); ctx.fill();
+    // 小小的提示牌
+    const by = y - 44 + Math.sin(t * 4 + x) * 2;
+    app.fillRoundRect(x - 10, by - 10, 20, 20, 6, '#3A2A10');
+    app.fillRoundRect(x - 8, by - 8, 16, 16, 4, '#f2b441');
+    pixelText(app, '!', x, by + 1, 15, '#3A2A10');
+  } else if (!set) {
+    // 空位：岸边叠着一卷备用网，方便一眼找到
+    const bx = sp.side === 'north' ? x + 64 : x - 70;
+    const by = sp.side === 'north' ? 916 : 1044;
+    shadow(app, bx, by, 13, 4, 0.18);
+    circle(app, bx, by - 5, 9, '#b9a37c');
+    circle(app, bx, by - 6, 6, '#d9c69c');
+    circle(app, bx, by - 6, 2.5, '#8a7a58');
+  }
+}
+
 function drawNpcTag(app, text, x, y, bg = '#3a2a1e', fg = '#FFF4DC') {
   const w = Math.max(24, app.measurePixel(text, 12) + 14);
   app.fillRoundRect(x - w / 2, y - 12, w, 20, 9, 'rgba(43,35,24,0.35)');

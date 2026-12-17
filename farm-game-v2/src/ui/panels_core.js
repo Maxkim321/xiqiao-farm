@@ -9,6 +9,7 @@ import {
   DAILY_TASKS, SIGN_IN_REWARDS, WEATHERS, LOAN_PRODUCTS, STORY, KIND_LABEL,
   SOLAR_TERMS, VILLAGE_REP, BAITS, BAIT_CRAFT, solarTermForDay, FAMILY_LABEL,
   TOOLS, VEHICLES, VEHICLE_ORDER, ESTATE_TIERS, DESTINATIONS,
+  RIVER_NETS, ELECTRO, CHANGELOG,
 } from '../core/data.js';
 import {
   getLevelInfo, getWeather, getNextUnpaidInstallment, getDueToday, getTotalDebt,
@@ -16,6 +17,7 @@ import {
   generateDeliveriesFor, estateInfo, getActiveVehicle, deliveryCarry,
 } from '../core/state.js';
 import { openFishing } from './panels_play.js';
+import * as NetCore from '../core/nets.js';
 import { getPlotRect, canStand } from './world.js';
 
 function fmt(n) {
@@ -316,7 +318,6 @@ function fishSlotCard(app, slot, i, y) {
 export function drawPond(app, modal) {
   const s = app.state;
   const unlocked = pondSlots(s.level);
-  const castsLeft = GAME.dailyFishCasts - s.daily.fishCasts;
   const paddyRice = A.hasPaddyRice(s);
   const contentH = 96 + 134 + 68 + unlocked * 104 + 46;
   app.sheet(modal, {
@@ -355,8 +356,8 @@ export function drawPond(app, modal) {
     y += 136;
     // 去钓鱼
     app.button({
-      x: 14, y, w: 452, h: 54, label: castsLeft > 0 ? `去钓鱼（今日还剩 ${castsLeft} 次）` : '今天钓累了，明天再来',
-      style: 'primary', size: 22, disabled: castsLeft <= 0,
+      x: 14, y, w: 452, h: 54, label: '去钓鱼（不限次数）',
+      style: 'primary', size: 22,
       onClick: () => {
         if ((s.pond.baits?.worm || 0) + (s.pond.baits?.corn || 0) + (s.pond.baits?.shrimp || 0) <= 0) {
           app.toastMsg('没有饵料了，先做一点饵料吧', 'error');
@@ -1058,13 +1059,19 @@ export function drawOrders(app, modal) {
   const idx = s.signIn.dayIndex % 7;
   let cy = 104;
   cy += 30 + 3 * 118 + 16 + 32 + DAILY_TASKS.length * 58 + 16 + 32 + 80 + 52;
-  const contentH = cy - 98 + 20;
+  const contentH = cy - 98 + 20 + 64;
   app.sheet(modal, {
     title: '公告栏',
     sub: `村誉 ${rep} · ${villageTitle(rep)}`,
     scroll: { id: 'ordersScroll', contentH },
   }, (bodyY) => {
     let y = bodyY + 8;
+    // v2.6 游戏公告入口（当前 + 历史版本更新记录）
+    app.panel(14, y, 452, 54, { fill: '#eef6e8', border: '#a9c29a', radius: 12, line: 2.2, lift: 2, shadow: 'rgba(58,42,30,0.12)' });
+    app.pixel('游戏公告', 28, y + 28, { size: 18, color: '#2f5b3e', baseline: 'middle' });
+    app.text(`v${GAME.version} · 当前与历史更新`, 122, y + 28, { size: 11.5, weight: 600, color: '#4a6a52', baseline: 'middle' });
+    app.button({ x: 344, y: y + 10, w: 110, h: 34, label: '查看公告', style: 'primary', size: 13, id: 'board:changelog', onClick: () => app.openModal({ type: 'changelog' }) });
+    y += 64;
     app.pixel('今日订单', 20, y + 16, { size: 20, color: C.ink, baseline: 'middle' });
     app.text(`每天收工后刷新 · 交单 +${VILLAGE_REP.orderGain} 村誉`, 118, y + 17, { size: 13, weight: 500, color: C.muted, baseline: 'middle' });
     y += 30;
@@ -1164,6 +1171,179 @@ export function drawOrders(app, modal) {
       },
     });
     y += 52;
+  });
+}
+
+// ------------------------------ 河边渔具：地笼 + 电鱼（v2.6） ------------------
+function drawNetIcon(app, cx, cy, stateName) {
+  const ctx = app.ctx;
+  ctx.strokeStyle = '#7a5a3c';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cx - 18, cy - 18); ctx.lineTo(cx - 18, cy + 18); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx + 18, cy - 18); ctx.lineTo(cx + 18, cy + 18); ctx.stroke();
+  ctx.strokeStyle = '#e8d7b0';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx - 18, cy - 8); ctx.quadraticCurveTo(cx, cy - 2, cx + 18, cy - 8); ctx.stroke();
+  for (let i = 0; i < 3; i++) {
+    const fx = cx - 11 + i * 11;
+    const fy = cy - 7 + Math.sin((i / 2) * Math.PI) * 4;
+    ctx.fillStyle = i % 2 === 0 ? '#e8675a' : '#FFF4DC';
+    ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(63,107,79,0.55)';
+  ctx.lineWidth = 1.2;
+  for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(cx + i * 9, cy - 5); ctx.lineTo(cx + i * 8, cy + 14); ctx.stroke(); }
+  if (stateName === 'ready') {
+    ctx.fillStyle = '#f2b441';
+    ctx.beginPath(); ctx.ellipse(cx + 4, cy + 8, 8, 3.5, -0.3, 0, Math.PI * 2); ctx.fill();
+  } else if (stateName === 'soaking') {
+    ctx.strokeStyle = '#4f8fa0'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy + 6, 10, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+export function drawNets(app, modal) {
+  const s = app.state;
+  const info = NetCore.electroInfo(s);
+  const panelH = info.owned ? 170 : 108;
+  const contentH = 8 + 54 + 28 + RIVER_NETS.spots.length * 148 + 8 + 28 + panelH + 52 + 24;
+  app.sheet(modal, {
+    title: '河边渔具', sub: '地笼下网 · 次日收网 · 电鱼有风险',
+    scroll: { id: 'netsScroll', contentH },
+  }, (bodyY) => {
+    let y = bodyY + 8;
+    app.panel(14, y, 452, 44, { fill: '#e6f0e8', border: '#a9c2a8', radius: 12, line: 2, lift: 2, shadow: 'rgba(58,42,30,0.10)' });
+    app.text('睡一觉后地笼才会进鱼；空笼也能下，放饵能多抓鱼。', W / 2, y + 22, { size: 12.5, weight: 600, color: '#3f5b45', align: 'center', baseline: 'middle' });
+    y += 54;
+    app.pixel('河边地笼', 20, y + 10, { size: 18, color: C.ink, baseline: 'middle' });
+    app.text('下网后次日早上可收 · 3 个点位可同时下', 116, y + 11, { size: 11.5, weight: 500, color: C.muted, baseline: 'middle' });
+    y += 28;
+    for (const sp of RIVER_NETS.spots) {
+      const st = NetCore.netStatus(s, sp.id);
+      const highlight = modal.spotId === sp.id;
+      app.panel(14, y, 452, 138, {
+        fill: st.state === 'ready' ? '#fff1cf' : C.paper,
+        border: highlight ? C.orange : (st.state === 'ready' ? '#d9b45a' : C.borderSoft),
+        radius: 12, line: highlight ? 2.8 : 2.2, lift: 2, shadow: 'rgba(58,42,30,0.12)',
+      });
+      app.fillRoundRect(24, y + 12, 58, 58, 12, '#d9edf2');
+      drawNetIcon(app, 53, y + 41, st.state);
+      app.pixel(sp.name, 94, y + 24, { size: 17, color: C.ink, baseline: 'middle' });
+      if (st.state === 'empty') {
+        app.text('空位：选一种饵下网', 94, y + 46, { size: 11.5, weight: 500, color: C.muted, baseline: 'middle' });
+        const opts = [{ id: 'none', name: '空笼' }, ...Object.values(BAITS).map((b) => ({ id: b.id, name: b.short }))];
+        opts.forEach((o, i) => {
+          const cnt = o.id === 'none' ? null : (s.pond.baits?.[o.id] || 0);
+          const disabled = o.id !== 'none' && cnt < 1;
+          app.button({
+            x: 26 + i * 106, y: y + 76, w: 98, h: 40,
+            label: o.id === 'none' ? '空笼下网' : `${o.name}×${cnt}`,
+            style: o.id === 'none' ? 'primary' : (disabled ? 'secondary' : 'accent'), size: 13, disabled,
+            id: `net:set:${sp.id}:${o.id}`,
+            onClick: () => {
+              const res = NetCore.setRiverNet(s, sp.id, o.id);
+              if (!app.handleResult(res)) return;
+              app.sfx.play('water');
+              app.toastMsg(`${sp.name}下好地笼（${res.baitName}），第 ${res.readyDay} 天早上来收`, 'success');
+            },
+          });
+        });
+        app.text('空笼只抓 1 条小鱼；放饵可抓 2–3 条，虾米饵还能招来稀有大鱼。', 26, y + 124, { size: 10.5, weight: 500, color: C.muted, baseline: 'middle' });
+      } else if (st.state === 'soaking') {
+        app.text(`已下网 · 饵料：${st.baitName}`, 94, y + 46, { size: 12, weight: 600, color: '#8a5a1c', baseline: 'middle' });
+        app.text(`第 ${st.readyDay} 天早上来收网（睡一觉就好）`, 94, y + 66, { size: 11, weight: 500, color: C.muted, baseline: 'middle' });
+        app.button({ x: 310, y: y + 78, w: 136, h: 42, label: '等明早收网', style: 'secondary', size: 14, disabled: true });
+        app.text('下网后不能换饵；收网后可重新下。', 26, y + 124, { size: 10.5, weight: 500, color: C.muted, baseline: 'middle' });
+      } else {
+        app.text(`有货！饵料：${st.baitName}，收了看看抓了啥`, 94, y + 46, { size: 12, weight: 700, color: '#9c5a14', baseline: 'middle' });
+        app.text('可能有稀有鱼 / 月光鱼（虾米饵概率更高）', 94, y + 66, { size: 11, weight: 500, color: C.muted, baseline: 'middle' });
+        app.button({
+          x: 310, y: y + 30, w: 136, h: 46, label: '收网', style: 'primary', size: 18, id: `net:collect:${sp.id}`,
+          onClick: () => {
+            const res = NetCore.collectRiverNet(s, sp.id);
+            if (!app.handleResult(res)) return;
+            app.sfx.play('order');
+            app.confetti(W / 2, 260, 22);
+            const txt = res.catches.map((c) => `${c.name}×${c.qty}`).join('、');
+            app.toastMsg(`收网：${txt}${res.firsts && res.firsts.length ? ' · 新图鉴 ' + res.firsts.join('、') : ''}（+${res.xp} 经验）`, 'success');
+          },
+        });
+        app.text('收网后地笼就空出来了，可以继续下网。', 26, y + 124, { size: 10.5, weight: 500, color: C.muted, baseline: 'middle' });
+      }
+      y += 148;
+    }
+    y += 8;
+    app.pixel('电鱼（黑市违禁）', 20, y + 10, { size: 18, color: '#8f3129', baseline: 'middle' });
+    app.text('来鱼快，但会被河水冲走', 176, y + 11, { size: 11.5, weight: 500, color: '#8a4a3a', baseline: 'middle' });
+    y += 28;
+    app.panel(14, y, 452, panelH, { fill: '#fbe9e3', border: '#d3978a', radius: 12, line: 2.2, lift: 2, shadow: 'rgba(58,42,30,0.12)' });
+    if (!info.owned) {
+      app.text('还没买电鱼机：黑市（过桥往南）有卖，480 金/台 + 电瓶 40 金/节。', 28, y + 30, { size: 12.5, weight: 600, color: '#7a3a2e', baseline: 'middle' });
+      app.paragraph('电鱼属于违禁渔具：来鱼快，但约 20% 概率触电落水被河水冲走——损失 30% 金币、村誉 -3、剩余电瓶全丢。想清楚了再买。', 28, y + 46, 420, { size: 11, weight: 500, color: '#8a5a4a', lineHeight: 16, maxLines: 3 });
+    } else {
+      app.pixel(`电鱼机 · 电瓶 ×${info.batteries}`, 28, y + 24, { size: 17, color: '#7a2e24', baseline: 'middle' });
+      app.text(`每用一次消耗 1 节电瓶，电到 ${ELECTRO.catchMin}–${ELECTRO.catchMax} 条鱼（直接进仓库）`, 28, y + 46, { size: 11.5, weight: 600, color: '#7a3a2e', baseline: 'middle' });
+      app.text(`约 ${Math.round(ELECTRO.disasterRate * 100)}% 概率触电落水：损失 ${Math.round(ELECTRO.coinLossRate * 100)}% 金币（至少 ${ELECTRO.coinLossMin}）+ 村誉 -${ELECTRO.repLoss} + 剩余电瓶`, 28, y + 64, { size: 11, weight: 600, color: '#9c3a28', baseline: 'middle' });
+      app.button({
+        x: 28, y: y + 82, w: 190, h: 46, label: info.batteries > 0 ? '下河电鱼（消耗 1 电瓶）' : '没有电瓶了',
+        style: 'danger', size: 14, disabled: info.batteries <= 0, id: 'electro:use',
+        onClick: () => {
+          const res = NetCore.useElectro(s);
+          if (!app.handleResult(res)) return;
+          if (res.disaster) {
+            app.sfx.play('lose');
+            app.toastMsg(`触电落水！你被河水冲到下游二里地，幸好被村民捞起……损失 ${res.coinsLost} 金币${res.repLost ? `、村誉 -${res.repLost}` : ''}${res.batteriesLost ? `、冲走 ${res.batteriesLost} 节电瓶` : ''}`, 'error');
+          } else {
+            app.sfx.play('order');
+            app.confetti(W / 2, 260, 20);
+            const txt = res.catches.map((c) => `${c.name}×${c.qty}`).join('、');
+            app.toastMsg(`电鱼得手：${txt}（+${res.xp} 经验，剩余电瓶 ${res.batteriesLeft}）`, 'success');
+          }
+        },
+      });
+      app.button({
+        x: 234, y: y + 82, w: 218, h: 46, label: '没电瓶了？黑市 40 金/节', style: 'secondary', size: 13,
+        onClick: () => { app.toastMsg('去村外野集的黑市买电瓶（过木桥往南）', 'info'); app.sfx.play('click'); },
+      });
+      const uses = s.stats.electroUses || 0;
+      const disasters = s.stats.electroDisasters || 0;
+      app.text(`历史：电鱼 ${uses} 次 / 翻车 ${disasters} 次 · 电到 ${s.stats.electroFish || 0} 条鱼`, 28, y + 142, { size: 10.5, weight: 500, color: C.muted, baseline: 'middle' });
+    }
+    y += panelH;
+    app.button({ x: 140, y: y + 4, w: 200, h: 42, label: '收好，回去看看', style: 'secondary', size: 15, onClick: () => app.closeModal() });
+    y += 56;
+  });
+}
+
+// ------------------------------ 游戏公告 / 版本更新记录（v2.6） ----------------
+export function drawChangelog(app, modal) {
+  const list = CHANGELOG || [];
+  const entryH = (e) => 64 + e.items.length * 40;
+  const contentH = 8 + list.reduce((a, e) => a + entryH(e) + 10, 0) + 56 + 20;
+  app.sheet(modal, {
+    title: '游戏公告', sub: `版本更新记录 · 当前 v${GAME.version}`,
+    scroll: { id: 'changelogScroll', contentH },
+  }, (bodyY) => {
+    let y = bodyY + 8;
+    list.forEach((e, idx) => {
+      const h = entryH(e) - 10;
+      const current = idx === 0;
+      app.panel(14, y, 452, h, {
+        fill: current ? '#eef6e8' : C.paper,
+        border: current ? '#9fbe8f' : C.borderSoft,
+        radius: 12, line: current ? 2.6 : 2, lift: 2, shadow: 'rgba(58,42,30,0.12)',
+      });
+      app.pixel(`v${e.version}`, 28, y + 24, { size: 19, color: current ? '#2f5b3e' : C.ink, baseline: 'middle' });
+      app.text(e.date || '', 28 + app.measurePixel(`v${e.version}`, 19) + 10, y + 25, { size: 11, weight: 500, color: C.muted, baseline: 'middle' });
+      if (current) app.pill(380, y + 13, 74, 22, { fill: C.green, text: '当前版本', color: '#FFF4DC', size: 10.5 });
+      app.text(e.title, 28, y + 46, { size: 13.5, weight: 800, color: current ? '#2f5b3e' : C.inkSoft, baseline: 'middle' });
+      e.items.forEach((it, i) => {
+        app.paragraph(`· ${it}`, 28, y + 58 + i * 40, 418, { size: 11.5, weight: 500, color: C.inkSoft, lineHeight: 16, maxLines: 2 });
+      });
+      y += h + 10;
+    });
+    app.button({ x: 140, y: y + 4, w: 200, h: 42, label: '知道了', style: 'primary', size: 16, onClick: () => app.closeModal() });
+    y += 56;
   });
 }
 
@@ -1611,8 +1791,8 @@ export function drawGuide(app, modal) {
     { icon: 'crop_lettuce', title: '4. 轮作（换科属 +15% 金币）', body: '每块地会记住上茬科属（根茎/叶菜/禾谷/果菜/瓜类/浆果）。下一茬换不同科属，收获金币 +15%；空地会显示「上茬」，播种面板给可轮作的种子标绿色「轮作+15%」。' },
     { icon: 'crop_strawberry', title: '5. 节气（当令 +15% 金币）', body: '每 7 天换一个节气：春分 → 谷雨 → 小满循环，当令作物收获金币 +15%。顶栏显示当前节气，播种面板给当令种子标金色「当令+15%」，底部列有各节气宜种。' },
     { icon: 'drop', title: '6. 浇水与过夜', body: '每块地每天可浇一次水，浇过水的作物当晚多长 1 天；雨天所有作物和鱼再 +1 天。没浇水也正常长 1 天。走到老屋门口点右下角互动键，选「收工睡觉」进入下一天。' },
-    { icon: 'seed', title: '7. 加工坊、订单与送货', body: '公告栏：每天 3 个订单 + 每日任务 + 签到。加工坊：面粉/鱼干/米糕/草莓酱，加工后更值钱。送货站接单装车后，点「出发送货」或到村口牌坊点右下互动键，开车沿公路躲开障碍送到对应镇子。往南过木桥是村外野集，黑市在那儿。' },
-    { icon: 'fish_koi', title: '8. 钓鱼（抛竿→辨口→提竿→收线）', body: '走到鱼塘木栈道，点右下角互动键打开鱼塘面板，点「去钓鱼」。按住蓄力、松手抛竿（近岸/中水/远水）；浮标小抖是假口别点，猛沉+水花才是真口，抓紧点「提竿」；再按住/松开绿带罩住鱼标直到进度满。' },
+    { icon: 'seed', title: '7. 加工坊、订单与送货', body: '公告栏：每天 3 个订单 + 每日任务 + 签到，顶部「游戏公告」可看当前与历史版本更新。加工坊：面粉/鱼干/米糕/草莓酱，加工后更值钱。送货站接单装车后，点「出发送货」或到村口牌坊点右下互动键，开车沿公路躲开障碍送到对应镇子。往南过木桥是村外野集，黑市在那儿。' },
+    { icon: 'fish_koi', title: '8. 钓鱼（抛竿→辨口→提竿→收线）', body: '走到鱼塘木栈道，点右下角互动键打开鱼塘面板，点「去钓鱼」（不限次数，每次抛竿消耗 1 份饵料）。2.5D 岸钓：按住蓄力、松手抛竿（近岸/中水/远水）；浮标轻点/假晃都是假口别急，真口猛沉+水花才点「提竿！」；再按住/松开绿带罩住鱼标直到进度满。河边还能下地笼，睡一觉次日收网。' },
     { icon: 'coin', title: '9. 棋牌室与还贷', body: '棋牌室有「溪桥 21 点」「骰宝」「押庄闲」（仅游戏内金币，不涉真钱）。概率与赔率都写在牌桌上：21 点黑杰克 3:2，骰宝大小约 97% 回报率，押庄闲抽水 5%。' },
     { icon: 'crop_wheat', title: '10. 做大农场（长期经营）', body: '农田木牌看总览、一键浇水/收获/播种；村西农机店买自动喷灌、收割机、播种机、大棚，还能换小货车/冷链小卡多装货。Lv.8 开垦南坡新田 8 块（共 20 块）；攒庄园积分升到五星合作社。' },
   ];

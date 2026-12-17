@@ -6,7 +6,7 @@ import { Sfx } from './audio.js';
 import { drawSprite, FISH_VISUAL, fishOverride } from './sprites.js';
 import {
   buildWorld, drawWorld, findPath, canStand, nearestWalkableTile,
-  getPlotRect, SPAWN, WORLD_W, WORLD_H, TS, COLS, ROWS, NPC_SPOTS,
+  getPlotRect, SPAWN, WORLD_W, WORLD_H, TS, COLS, ROWS, NPC_SPOTS, NET_SPOTS,
 } from './world.js';
 import * as A from '../core/actions.js';
 import {
@@ -18,7 +18,7 @@ import {
 import {
   GAME, CROPS, FISH, ITEMS, PRODUCTS, RECIPES, ENEMIES, COMPANIONS, LEVELS,
   DAILY_TASKS, SIGN_IN_REWARDS, WEATHERS, LOAN_PRODUCTS, STORY, TIPS,
-  SOLAR_TERMS, VILLAGE_REP, BAITS,
+  SOLAR_TERMS, VILLAGE_REP, BAITS, RIVER_NETS,
 } from '../core/data.js';
 import * as P1 from './panels_core.js';
 import * as P2 from './panels_play.js';
@@ -27,6 +27,7 @@ import * as NpcUI from './npc_panels.js';
 import * as HillUI from './hill.js';
 import * as GunUI from './gunfight.js';
 import { getActiveNpcs } from '../core/npcs.js';
+import * as NetCore from '../core/nets.js';
 
 const easeOutCubic = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -164,12 +165,18 @@ export class App extends Framework {
     this.centerCamera(true);
     this.sfx.enabled = this.state.settings?.sfx !== false;
     this.sfx.play('open');
+    const unseenVersion = this.state.flags?.seenVersion !== GAME.version;
     if (this.state.flags?.gameOver) this.openModal({ type: 'gameover', reason: 'continue' });
     else if (!this.state.flags?.guideSeen) {
       // 自动弹一次手册即视为已看过；之后可从右上角「手册」随时再看
       this.state.flags.guideSeen = true;
       this.save();
       this.openModal({ type: 'guide' });
+    } else if (unseenVersion) {
+      // v2.6：旧版本存档刷新后自动弹一次「游戏公告」，看过即记下当前版本
+      this.state.flags.seenVersion = GAME.version;
+      this.save();
+      this.openModal({ type: 'changelog' });
     }
   }
 
@@ -211,6 +218,17 @@ export class App extends Framework {
       list.push({
         id: 'npc:' + npc.id, label: npc.name, x: spot.x, y: spot.y + 16, r: 50,
         bubble: { x: spot.x, y: spot.y - 66 }, npc, dynamic: true,
+      });
+    }
+    // v2.6 河边地笼（渔网）三个点位
+    for (const sp of RIVER_NETS.spots) {
+      const cfg = NET_SPOTS[sp.id];
+      if (!cfg) continue;
+      const st = NetCore.netStatus(s, sp.id);
+      const label = st.state === 'ready' ? '收网' : st.state === 'soaking' ? '地笼·等明早' : '河边地笼';
+      list.push({
+        id: 'net:' + sp.id, label, x: cfg.x, y: cfg.y, r: cfg.r,
+        bubble: { x: cfg.bx, y: cfg.by }, dynamic: true, netSpot: sp.id, netState: st.state,
       });
     }
     return list;
@@ -563,6 +581,11 @@ export class App extends Framework {
         }
         break;
       default:
+        if (id && id.startsWith('net:')) {
+          this.openModal({ type: 'nets', spotId: id.slice(4) });
+          this.sfx.play('click');
+          break;
+        }
         if (id && id.startsWith('npc:')) {
           const npc = getActiveNpcs(s).find((n) => n.id === id.slice(4));
           if (!npc) { this.toastMsg('人已经走了', 'info'); break; }
@@ -626,6 +649,7 @@ export class App extends Framework {
     if (res.autoWatered > 0) this.toastMsg(`自动喷灌：给 ${res.autoWatered} 块地浇了水`, 'info');
     if (res.greenhouse) this.toastMsg('智能大棚：作物今晚多长了 1 天', 'info');
     if (res.returnedCarry > 0) this.toastMsg(`昨天没送完的 ${res.returnedCarry} 单货已退回仓库`, 'info');
+    if (res.netsReady > 0) this.toastMsg(`河边有 ${res.netsReady} 个地笼有动静了，去收网看看！`, 'gold');
     if (res.safetyNet > 0) this.toastMsg(`村委会送来补助 +${res.safetyNet} 金币`, 'gold');
     if (res.dueToday && res.dueToday.dueDay === res.newDay) {
       this.toastMsg(`今天是还款日：应还 ${res.dueToday.amount} 金币`, 'error');
@@ -749,6 +773,8 @@ export class App extends Framework {
       case 'barn': P1.drawBarn(this, modal); break;
       case 'expand': P1.drawExpand(this, modal); break;
       case 'pond': P1.drawPond(this, modal); break;
+      case 'nets': P1.drawNets(this, modal); break;
+      case 'changelog': P1.drawChangelog(this, modal); break;
       case 'fry': P1.drawFry(this, modal); break;
       case 'orders': P1.drawOrders(this, modal); break;
       case 'house': P1.drawHouse(this, modal); break;

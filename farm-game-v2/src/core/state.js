@@ -241,6 +241,8 @@ export function newGame(mode = 'challenge') {
     blackmarket: { day: 1, sold: {} },
     blackloan: { active: false, loanId: null, principal: 0, due: 0, borrowedDay: 0, dueDay: 0, overdueDays: 0 },
     guns: { owned: [], active: null, ammo: 0 },
+    riverNets: {},
+    electro: { owned: false, batteries: 0 },
     signIn: { dayIndex: 0, lastClaimDay: 0 },
     companions: { owned: { radish_pet: true }, active: 'radish_pet' },
     codex: {
@@ -284,6 +286,7 @@ export function newGame(mode = 'challenge') {
       challengeWon: !isChallenge,
       victoryShown: !isChallenge,
       gameOver: false,
+      seenVersion: GAME.version,
     },
     stats: {
       harvests: 0,
@@ -410,6 +413,10 @@ export function migrateState(state) {
   state.blackmarket.sold ||= {};
   if (state.blackmarket.day === undefined) state.blackmarket.day = state.day;
   state.blackloan ||= { active: false, loanId: null, principal: 0, due: 0, borrowedDay: 0, dueDay: 0, overdueDays: 0 };
+  state.riverNets = (state.riverNets && typeof state.riverNets === 'object' && !Array.isArray(state.riverNets)) ? state.riverNets : {};
+  state.electro ||= { owned: false, batteries: 0 };
+  state.electro.owned = !!state.electro.owned;
+  state.electro.batteries = Math.max(0, state.electro.batteries | 0);
   if (state.blackloan.overdueDays === undefined) state.blackloan.overdueDays = 0;
   // v2.3：黑市军火（买的枪、当前用枪、子弹数）
   state.guns ||= { owned: [], active: null, ammo: 0 };

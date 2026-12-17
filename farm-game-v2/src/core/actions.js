@@ -22,6 +22,7 @@ import { drawPlayingCard, bjHand, playBaccaratRound, sicboWin } from './cards.js
 import { ok, fail, addCoins, addXp, discover } from './ledger.js';
 import { rollEnemyLoot } from './loot.js';
 import { processBlackLoanNight } from './npcs.js';
+import { readyNetIds } from './nets.js';
 
 /** 庄园积分：累积到阈值自动升星并发放一次金币奖励；返回升级后的 tier（没升则 null） */
 export function addEstate(state, pts) {
@@ -522,7 +523,7 @@ export function feedPond(state, slotIdx) {
  * power: 0-100 蓄力值（<34 近岸 / <67 中水 / 其余 远水）
  */
 export function beginFishingCast(state, { power = 50, baitId = 'worm' } = {}) {
-  if (state.daily.fishCasts >= GAME.dailyFishCasts) return fail('今天钓累了，明天再来吧');
+  // v2.6：取消每日次数限制，只消耗饵料（_state.daily.fishCasts 仅作统计/旧档兼容）
   const bait = BAITS[baitId];
   if (!bait) return fail('没有这种饵');
   if ((state.pond.baits?.[baitId] || 0) < 1) return fail(`没有${bait.name}了，回鱼塘做一点吧`);
@@ -545,10 +546,18 @@ export function beginFishingCast(state, { power = 50, baitId = 'worm' } = {}) {
   });
   const diffBase = FISH_DIFFICULTY[picked.rarity] || FISH_DIFFICULTY.common;
   const pattern = rng.pick(diffBase.patterns);
-  const fakeCount = rng.chance(diffBase.fakeChance) ? 1 : 0;
+  // v2.6：每条鱼在真口前必有 1–3 次假口（轻点/假晃），越稀有的鱼假动作越多
+  const fakeCount = 1
+    + (rng.chance(Math.min(0.95, diffBase.fakeChance + 0.4)) ? 1 : 0)
+    + (rng.chance(diffBase.fakeChance * 0.7) ? 1 : 0);
   const waitTotal = diffBase.wait[0] + rng.next() * (diffBase.wait[1] - diffBase.wait[0]);
   const events = [];
-  if (fakeCount > 0) events.push({ t: +(waitTotal * (0.32 + rng.next() * 0.25)).toFixed(2), type: 'fake' });
+  for (let i = 0; i < fakeCount; i++) {
+    const frac = 0.08 + ((i + 0.35 + rng.next() * 0.35) / fakeCount) * 0.68;
+    const t = Math.min(waitTotal - 0.3, Math.max(0.25, waitTotal * frac));
+    events.push({ t: +t.toFixed(2), type: 'fake', strength: +(0.55 + rng.next() * 0.65).toFixed(2) });
+  }
+  events.sort((a, b) => a.t - b.t);
   events.push({ t: +waitTotal.toFixed(2), type: 'real' });
   return ok({
     cast: {
@@ -564,7 +573,6 @@ export function beginFishingCast(state, { power = 50, baitId = 'worm' } = {}) {
       biteWindow: diffBase.biteWindow,
       events,
       waitTotal,
-      castsLeft: GAME.dailyFishCasts - state.daily.fishCasts,
       feed: 0,
     },
   });
@@ -1397,6 +1405,8 @@ export function advanceDay(state) {
   resetCasinoTables(state);
   // 黑市借贷逾期：讨债人夜里上门（抢金币 / 踩田 / 扣村誉 / 加逾期费）
   const blackLoan = processBlackLoanNight(state);
+  // v2.6 河边地笼：睡一觉后成熟可收
+  const netsReady = readyNetIds(state).length;
 
   let safetyNet = 0;
   if (state.coins < SAFETY_NET_THRESHOLD) {
@@ -1418,6 +1428,7 @@ export function advanceDay(state) {
     safetyNet,
     paddyRice,
     blackLoan,
+    netsReady,
     dueToday: getNextUnpaidInstallment(state),
   });
 }
@@ -1427,6 +1438,7 @@ export function tutorialHint(state) {
   const bl = state.blackloan;
   if (bl?.active && state.day >= bl.dueDay) return '黑市借款到期了！去农田口找讨债人还钱';
   if (deliveryCarry(state).length) return '货已装车！点右下互动键出车';
+  if (readyNetIds(state).length) return '河边地笼有货了，去收网看看';
   if (state.day === 1) {
     const ready = state.plots.find((p) => p.cropId && p.growth >= CROPS[p.cropId].days);
     if (ready) return '田块冒星了：点右下互动键收获';
@@ -1434,7 +1446,7 @@ export function tutorialHint(state) {
   }
   if (state.coins < 30) return '金币不多了：去公告栏交订单，或到村口棋牌室碰碰运气……';
   const baitTotal = (state.pond.baits?.worm || 0) + (state.pond.baits?.corn || 0) + (state.pond.baits?.shrimp || 0);
-  if (state.daily.fishCasts < GAME.dailyFishCasts && baitTotal > 0) return '鱼塘栈道：点右下互动键钓鱼';
+  if (baitTotal > 0) return '鱼塘栈道：点右下互动键钓鱼';
   if ((state.daily.expeditionsLeft || 0) > 0) return '后山：可亲自上山实操，或快速远征';
   return '田边木牌看总览；农机店买农机和车；累了回老屋睡觉';
 }

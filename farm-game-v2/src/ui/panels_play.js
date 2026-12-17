@@ -1409,7 +1409,7 @@ function baitTotal(s) {
 
 export function openFishing(app) {
   const s = app.state;
-  if (s.daily.fishCasts >= GAME.dailyFishCasts) { app.toastMsg('今天钓累了，明天再来吧', 'info'); app.sfx.play('error'); return; }
+  // v2.6：不再限制每日钓鱼次数，只要还有饵料就能一直钓
   if (baitTotal(s) <= 0) { app.toastMsg('没有饵料了，先回鱼塘做一点', 'error'); app.sfx.play('error'); return; }
   let baitId = app.lastBait && (s.pond.baits?.[app.lastBait] || 0) > 0 ? app.lastBait : (BAITS.worm && (s.pond.baits?.worm || 0) > 0 ? 'worm' : (s.pond.baits?.corn || 0) > 0 ? 'corn' : 'shrimp');
   const modal = {
@@ -1424,6 +1424,8 @@ export function openFishing(app) {
     biteT: 0,
     shakeT: 0,
     shakeFake: false,
+    nibbleT: 0,
+    nibbleStrength: 0,
     // 收线
     zoneH: 0.24,
     greenPos: 0.5,
@@ -1516,20 +1518,25 @@ export function updateFishing(app, modal, dt) {
   if (modal.phase === 'wait' || modal.phase === 'bite') {
     modal.waitT += dt;
     if (modal.shakeT > 0) modal.shakeT -= dt;
+    if (modal.nibbleT > 0) modal.nibbleT -= dt;
     if (modal.phase === 'wait') {
       const evs = c.events || [];
       while (modal.eventIdx < evs.length && modal.waitT >= evs[modal.eventIdx].t) {
         const ev = evs[modal.eventIdx];
         modal.eventIdx += 1;
         if (ev.type === 'fake') {
-          modal.shakeT = 0.45;
+          // v2.6：假口 = 浮标轻点/假晃（不弹提竿提示，骗你提前提竿）
+          modal.shakeT = 0.55;
+          modal.nibbleT = 0.55;
+          modal.nibbleStrength = ev.strength || 1;
           modal.shakeFake = true;
           app.sfx.play('water');
         } else {
           modal.phase = 'bite';
           modal.biteT = c.biteWindow;
-          modal.shakeT = 0.6;
+          modal.shakeT = 0.7;
           modal.shakeFake = false;
+          modal.nibbleT = 0;
           app.sfx.play('bite');
         }
         break;
@@ -1584,8 +1591,10 @@ export function updateFishing(app, modal, dt) {
   }
 }
 
-function drawWaterScene(app, x, y, w, h, t, opts = {}) {
+function drawFishingScene25D(app, modal, x, y, w, h, t) {
   const ctx = app.ctx;
+  const phase = modal.phase;
+  const c = modal.cast;
   app.fillRoundRect(x, y, w, h, 16, '#5A3A22');
   app.fillRoundRect(x + 3, y + 3, w - 6, h - 6, 13, '#3a6c7a');
   const sx = x + 3;
@@ -1595,48 +1604,272 @@ function drawWaterScene(app, x, y, w, h, t, opts = {}) {
   ctx.save();
   app.roundRectPath(sx, sy, sw, sh, 13);
   ctx.clip();
-  // 天空
-  const sky = ctx.createLinearGradient(0, sy, 0, sy + sh * 0.45);
-  sky.addColorStop(0, '#8fd0df');
-  sky.addColorStop(1, '#d9efe0');
+
+  const horizon = sy + sh * 0.34;
+  const bottom = sy + sh;
+  const bankY = sy + sh * 0.86;
+
+  // 天空 & 夕阳
+  const sky = ctx.createLinearGradient(0, sy, 0, horizon);
+  sky.addColorStop(0, '#86c9dc');
+  sky.addColorStop(0.62, '#cfe8dd');
+  sky.addColorStop(1, '#f6ebc9');
   ctx.fillStyle = sky;
-  ctx.fillRect(sx, sy, sw, sh * 0.45);
-  // 远山
-  ctx.fillStyle = '#7fb59a';
+  ctx.fillRect(sx, sy, sw, horizon - sy + 2);
+  const sunX = sx + sw * 0.83;
+  const sunY = sy + sh * 0.115;
+  const glow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 54);
+  glow.addColorStop(0, 'rgba(255,244,206,0.98)');
+  glow.addColorStop(0.35, 'rgba(255,226,150,0.42)');
+  glow.addColorStop(1, 'rgba(255,226,150,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(sunX, sunY, 56, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff1c4';
+  ctx.beginPath(); ctx.arc(sunX, sunY, 13, 0, Math.PI * 2); ctx.fill();
+  // 云
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (const [cx0, cy0, cr] of [[sx + sw * 0.17, sy + sh * 0.1, 15], [sx + sw * 0.25, sy + sh * 0.085, 10], [sx + sw * 0.52, sy + sh * 0.14, 12], [sx + sw * 0.60, sy + sh * 0.13, 8]]) {
+    ctx.beginPath(); ctx.arc(cx0, cy0, cr, 0, Math.PI * 2); ctx.fill();
+  }
+  // 远山两层（2.5D 纵深）
+  ctx.fillStyle = '#9bbfa9';
   ctx.beginPath();
-  ctx.moveTo(sx, sy + sh * 0.42);
-  ctx.quadraticCurveTo(sx + sw * 0.25, sy + sh * 0.22, sx + sw * 0.5, sy + sh * 0.4);
-  ctx.quadraticCurveTo(sx + sw * 0.78, sy + sh * 0.2, sx + sw, sy + sh * 0.42);
-  ctx.lineTo(sx + sw, sy + sh * 0.5);
-  ctx.lineTo(sx, sy + sh * 0.5);
-  ctx.closePath();
-  ctx.fill();
-  // 水面
-  const wy = sy + sh * 0.42;
-  const water = ctx.createLinearGradient(0, wy, 0, sy + sh);
-  water.addColorStop(0, '#7fc9d4');
-  water.addColorStop(1, '#4f96a6');
+  ctx.moveTo(sx, horizon);
+  ctx.quadraticCurveTo(sx + sw * 0.18, horizon - sh * 0.10, sx + sw * 0.4, horizon - sh * 0.035);
+  ctx.quadraticCurveTo(sx + sw * 0.62, horizon - sh * 0.13, sx + sw, horizon - sh * 0.03);
+  ctx.lineTo(sx + sw, horizon + 4); ctx.lineTo(sx, horizon + 4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7ba892';
+  ctx.beginPath();
+  ctx.moveTo(sx, horizon);
+  ctx.quadraticCurveTo(sx + sw * 0.26, horizon - sh * 0.075, sx + sw * 0.52, horizon - sh * 0.02);
+  ctx.quadraticCurveTo(sx + sw * 0.78, horizon - sh * 0.09, sx + sw, horizon - sh * 0.015);
+  ctx.lineTo(sx + sw, horizon + 5); ctx.lineTo(sx, horizon + 5); ctx.closePath(); ctx.fill();
+  // 对岸芦苇带
+  ctx.fillStyle = '#4f7f63';
+  ctx.fillRect(sx, horizon - 1, sw, 5);
+  ctx.fillStyle = '#3f6b54';
+  for (let i = 0; i < 12; i++) {
+    const rx = sx + 14 + i * 38 + (i % 3) * 5;
+    ctx.fillRect(rx, horizon - 9 - (i % 3) * 3, 2, 10 + (i % 3) * 3);
+  }
+
+  // 透视水面（上窄下宽的反光/波纹表现纵深）
+  const water = ctx.createLinearGradient(0, horizon, 0, bottom);
+  water.addColorStop(0, '#a6dfe2');
+  water.addColorStop(0.42, '#64b4c3');
+  water.addColorStop(1, '#357b90');
   ctx.fillStyle = water;
-  ctx.fillRect(sx, wy, sw, sh * 0.58);
-  // 波纹
-  for (let i = 0; i < 5; i++) {
-    const k = (t * 0.25 + i * 0.21) % 1;
-    ctx.strokeStyle = `rgba(255,255,255,${0.35 * (1 - k)})`;
-    ctx.lineWidth = 1.8;
-    const rx = sx + 30 + ((i * 97 + k * 80) % (sw - 60));
-    const ry = wy + 14 + i * 16 + Math.sin(t * 1.3 + i) * 3;
+  ctx.fillRect(sx, horizon, sw, bottom - horizon);
+  // 水波（越靠近画面下方越宽）
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 7; i++) {
+    const k = (i + 0.4) / 7;
+    const ry = horizon + 6 + k * k * (bottom - horizon - 6);
+    const half = 16 + k * 82;
+    const rx = sx + sw * 0.58 + Math.sin(i * 2.1 + t * 0.6) * 14;
+    ctx.strokeStyle = `rgba(255,255,255,${0.16 + 0.16 * k})`;
     ctx.beginPath();
-    ctx.moveTo(rx - 10, ry);
-    ctx.quadraticCurveTo(rx, ry - 4, rx + 10, ry);
+    ctx.moveTo(rx - half, ry);
+    ctx.quadraticCurveTo(rx, ry + 3.5, rx + half, ry);
     ctx.stroke();
   }
-  // 岸边荷叶
+  // 夕阳倒影
+  ctx.strokeStyle = 'rgba(255,240,190,0.42)';
+  ctx.lineWidth = 2.2;
+  for (let j = 0; j < 4; j++) {
+    const ry = horizon + 12 + j * 17;
+    const ww = 16 + j * 9 + Math.sin(t * 2 + j) * 4;
+    ctx.beginPath(); ctx.moveTo(sunX - ww / 2, ry); ctx.lineTo(sunX + ww / 2, ry); ctx.stroke();
+  }
+
+  // 近岸草地与左侧木栈道（透视梯形，农夫站在栈道尽头）
+  ctx.fillStyle = '#6b9a5f';
+  ctx.fillRect(sx, bankY, sw, bottom - bankY);
+  ctx.fillStyle = '#7fb06c';
+  ctx.fillRect(sx, bankY, sw, 4);
+  // 右侧近岸芦苇 & 荷叶（增加 2.5D 前景）
   ctx.fillStyle = '#4f8a5c';
-  ctx.beginPath(); ctx.ellipse(sx + 46, wy + 26, 17, 9, 0, 0, Math.PI * 2); ctx.fill();
+  for (const [lx, ly, lr] of [[sx + sw * 0.80, bankY + 12, 13], [sx + sw * 0.90, bankY + 20, 10], [sx + sw * 0.62, bankY + 5, 9]]) {
+    ctx.beginPath(); ctx.ellipse(lx, ly, lr, lr * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.fillStyle = '#8cc084';
-  ctx.beginPath(); ctx.ellipse(sx + 46, wy + 24, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
-  if (opts.after) opts.after(ctx, sx, sy, sw, sh, wy);
+  for (const [lx, ly, lr] of [[sx + sw * 0.80, bankY + 11, 10], [sx + sw * 0.90, bankY + 19, 7.5], [sx + sw * 0.62, bankY + 4, 6.5]]) {
+    ctx.beginPath(); ctx.ellipse(lx, ly, lr, lr * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#3f6b4a';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 5; i++) {
+    const rx = sx + sw * 0.72 + i * 15;
+    ctx.beginPath(); ctx.moveTo(rx, bankY + 4); ctx.quadraticCurveTo(rx + 4, bankY - 12 - (i % 2) * 5, rx + 1, bankY - 24 - (i % 3) * 4); ctx.stroke();
+  }
+  // 木栈道（近大远小）
+  const topL = sx + sw * 0.015;
+  const topR = sx + sw * 0.30;
+  const botL = sx - 6;
+  const botR = sx + sw * 0.40;
+  const topY = bankY - 16;
+  ctx.fillStyle = '#7a5232';
+  ctx.beginPath(); ctx.moveTo(topL - 3, topY - 2); ctx.lineTo(topR + 3, topY - 2); ctx.lineTo(botR + 4, bottom + 2); ctx.lineTo(botL - 4, bottom + 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c98a5c';
+  ctx.beginPath(); ctx.moveTo(topL, topY); ctx.lineTo(topR, topY); ctx.lineTo(botR, bottom); ctx.lineTo(botL, bottom); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,58,34,0.42)';
+  ctx.lineWidth = 1.4;
+  for (let i = 1; i < 5; i++) {
+    const k = i / 5;
+    const yy = topY + (bottom - topY) * k;
+    const xl = topL + (botL - topL) * k;
+    const xr = topR + (botR - topR) * k;
+    ctx.beginPath(); ctx.moveTo(xl, yy); ctx.lineTo(xr, yy); ctx.stroke();
+  }
+
+  // 农夫背影（站在栈道上，朝水面举竿）
+  const ax = sx + sw * 0.165;
+  const ay = sy + sh * 0.93;
+  ctx.save();
+  ctx.translate(ax, ay);
+  ctx.scale(1.28, 1.28);
+  ctx.fillStyle = 'rgba(20,30,26,0.22)';
+  ctx.beginPath(); ctx.ellipse(0, 2, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // 腿/身体/手臂/草帽（简化背影）
+  ctx.fillStyle = '#3d4a5c';
+  ctx.fillRect(-7, -14, 5.5, 14);
+  ctx.fillRect(1.5, -14, 5.5, 14);
+  ctx.fillStyle = '#5c3d2b';
+  ctx.fillRect(-8, -3, 7.5, 4);
+  ctx.fillRect(0.5, -3, 7.5, 4);
+  app.fillRoundRect(-10, -36, 20, 24, 6, '#4f7f9a');
+  app.fillRoundRect(-10, -36, 8, 24, 6, '#3f6c86');
+  ctx.fillStyle = '#4f7f9a';
+  ctx.fillRect(-15, -33, 5, 17);
+  ctx.fillRect(10, -36, 5, 14);
+  ctx.fillStyle = '#f2c9a0';
+  ctx.beginPath(); ctx.arc(-12.5, -17, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(12.5, -22, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f2c9a0';
+  ctx.beginPath(); ctx.arc(0, -44, 9.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3a2a1e';
+  ctx.beginPath(); ctx.arc(0, -45, 9, Math.PI * 0.05, Math.PI * 0.95, true); ctx.fill();
+  // 草帽
+  ctx.fillStyle = '#e8c98a';
+  ctx.beginPath(); ctx.ellipse(0, -52, 17, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#d9b77a';
+  ctx.beginPath(); ctx.ellipse(0, -56, 9.5, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b98a5a';
+  ctx.fillRect(-9, -54, 18, 2);
   ctx.restore();
+
+  // 鱼竿（蓄力时抬起后拉，松手后前伸）
+  const charging = phase === 'ready' && modal.charging;
+  const pwr = Math.max(0, Math.min(1, (modal.power || 0) / 100));
+  const handX = ax + 11;
+  const handY = ay - 30;
+  const tipX = ax + 50 + (charging ? pwr * 22 : 14);
+  const tipY = ay - 86 - (charging ? pwr * 22 : 8);
+  ctx.strokeStyle = '#4a3324';
+  ctx.lineWidth = 3.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(handX, handY);
+  ctx.quadraticCurveTo(ax + 30, ay - 72, tipX, tipY);
+  ctx.stroke();
+  ctx.strokeStyle = '#a9714b';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(handX + 1, handY - 1);
+  ctx.quadraticCurveTo(ax + 31, ay - 73, tipX, tipY);
+  ctx.stroke();
+
+  // 浮标位置（按水深映射到透视水面；ready 蓄力时展示落点）
+  let bobX = null;
+  let bobY = null;
+  let dip = 0;
+  let jitter = 0;
+  let fakeWiggle = 0;
+  let isBite = false;
+  if (phase === 'ready') {
+    if (charging) {
+      const depthIdx = pwr < 0.34 ? 0 : pwr < 0.67 ? 1 : 2;
+      bobX = sx + sw * (0.52 + depthIdx * 0.14);
+      bobY = horizon + (bankY - horizon) * (depthIdx === 0 ? 0.66 : depthIdx === 1 ? 0.48 : 0.30);
+      bobY += Math.sin(t * 3) * 1.5;
+    }
+  } else if (phase === 'wait' || phase === 'bite') {
+    const depthIdx = c ? c.depth : 1;
+    bobX = sx + sw * (0.52 + depthIdx * 0.14) + Math.sin(t * 1.2 + depthIdx) * 3;
+    bobY = horizon + (bankY - horizon) * (depthIdx === 0 ? 0.66 : depthIdx === 1 ? 0.48 : 0.30) + Math.sin(t * 2.4) * 1.6;
+    if (phase === 'bite') {
+      isBite = true;
+      dip = 11 + Math.sin(t * 30) * 1.5;
+    } else if (modal.shakeFake) {
+      const sh = modal.shakeT > 0 ? modal.shakeT / 0.55 : 0;
+      const nib = modal.nibbleT > 0 ? Math.sin((0.55 - modal.nibbleT) * 36) * modal.nibbleStrength : 0;
+      dip = nib * 4 + sh * 1.5;
+      jitter = nib * 2.5;
+      fakeWiggle = ModalFakeAmount(modal);
+    }
+  }
+  if (bobX !== null) {
+    const bx = bobX + jitter;
+    const by = bobY + dip;
+    // 鱼线
+    if (!(phase === 'ready' && charging)) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.quadraticCurveTo((tipX + bx) / 2, Math.max(tipY, by) - 22, bx, by - 4);
+      ctx.stroke();
+    }
+    // 涟漪
+    const rip = isBite ? 2 : (fakeWiggle > 0 ? 2 : 1);
+    for (let i = 0; i < rip; i++) {
+      const ph = (t * 1.6 + i * 0.35) % 1;
+      const rr = (isBite ? 10 : 6) + ph * (isBite ? 26 : 14);
+      ctx.strokeStyle = `rgba(255,255,255,${(isBite ? 0.6 : 0.42) * (1 - ph)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(bx, bobY + 5, rr, rr * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 浮标（红白）
+    if (isBite) {
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (let i = 0; i < 5; i++) {
+        const ang = -Math.PI * 0.9 + i * 0.36 + Math.sin(t * 20) * 0.1;
+        const sp = 12 + i * 3;
+        ctx.beginPath(); ctx.arc(bx + Math.cos(ang) * sp, by - 4 + Math.sin(ang) * sp * 0.7, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    const sub = isBite ? 5 : 0;
+    app.fillRoundRect(bx - 4, by - 12 + sub, 8, 26, 4, '#FFF4DC');
+    app.fillRoundRect(bx - 4, by - 12 + sub, 8, 9, 4, '#c9473a');
+    app.fillRoundRect(bx - 3, by - 20 + sub, 6, 10, 3, '#F2B441');
+    ctx.strokeStyle = 'rgba(58,42,30,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(bx, by + 14 + sub); ctx.lineTo(bx + Math.sin(t * 3) * 3, by + 25 + sub); ctx.stroke();
+    if (isBite) {
+      // 真口：浮标上方的红色感叹号
+      const ey = by - 36 + Math.sin(t * 18) * 2;
+      ctx.fillStyle = '#3A2A1E';
+      ctx.beginPath(); ctx.arc(bx, ey, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#c9473a';
+      ctx.beginPath(); ctx.arc(bx, ey - 1, 12, 0, Math.PI * 2); ctx.fill();
+      app.pixel('!', bx, ey + 1, { size: 20, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+    }
+    if (charging) {
+      // 蓄力落点提示
+      ctx.strokeStyle = 'rgba(255,233,168,0.85)';
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(bx, bobY + 4, 22, 7, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  ctx.restore();
+}
+
+function ModalFakeAmount(modal) {
+  if (!modal.nibbleT || modal.nibbleT <= 0) return 0;
+  return Math.max(0, Math.sin((0.55 - modal.nibbleT) * 36)) * (modal.nibbleStrength || 1);
 }
 
 export function drawFishing(app, modal) {
@@ -1647,7 +1880,6 @@ export function drawFishing(app, modal) {
 
     // ------------------------------ ready：选饵 + 蓄力抛竿 ----------------------
     if (modal.phase === 'ready') {
-      const castsLeft = GAME.dailyFishCasts - s.daily.fishCasts;
       // 饵料选择
       app.text('选饵料', 20, bodyY + 20, { size: 15, weight: 600, color: C.inkSoft, baseline: 'middle' });
       Object.values(BAITS).forEach((b, i) => {
@@ -1660,27 +1892,15 @@ export function drawFishing(app, modal) {
           onClick: () => { modal.baitId = b.id; modal.power = 0; app.sfx.play('click'); },
         });
       });
-      // 水面场景
+      // 2.5D 岸钓场景
       const px0 = 14;
       const py0 = bodyY + 50;
       const pw = 452;
       const ph = 226;
-      drawWaterScene(app, px0, py0, pw, ph, app.t + (modal.charging ? 2 : 0), {
-        after: (ctx2, sx, sy, sw, sh, wy) => {
-          if (modal.charging) {
-            // 蓄力：浮标跟随力度前后
-            const p = modal.power / 100;
-            const fx = sx + 70 + p * (sw - 140);
-            ctx2.fillStyle = 'rgba(255,255,255,0.5)';
-            ctx2.beginPath(); ctx2.ellipse(fx, wy + 22, 14 + p * 16, 5 + p * 4, 0, 0, Math.PI * 2); ctx2.fill();
-            // 浮标
-            app.fillRoundRect(fx - 3, wy + 6, 6, 16, 3, '#F2B441');
-            app.fillRoundRect(fx - 3, wy + 6, 6, 5, 2, '#B84A32');
-          }
-        },
-      });
-      app.pixel('按住蓄力，松手抛竿', W / 2, py0 + 30, { size: 22, color: '#FFF4DC', align: 'center', baseline: 'middle', stroke: 'rgba(30,40,34,0.65)', strokeWidth: 4 });
-      app.text('抛得越远，稀有鱼越多，但鱼也越难收线', W / 2, py0 + 56, { size: 14, weight: 500, color: 'rgba(255,244,220,0.92)', align: 'center', baseline: 'middle' });
+      drawFishingScene25D(app, modal, px0, py0, pw, ph, app.t + (modal.charging ? 2 : 0));
+      app.fillRoundRect(W / 2 - 128, py0 + 14, 256, 58, 14, 'rgba(30,40,34,0.34)');
+      app.pixel('按住蓄力，松手抛竿', W / 2, py0 + 32, { size: 22, color: '#FFF4DC', align: 'center', baseline: 'middle', stroke: 'rgba(30,40,34,0.65)', strokeWidth: 4 });
+      app.text('抛得越远，稀有鱼越多，但鱼也越难收线', W / 2, py0 + 56, { size: 13, weight: 500, color: 'rgba(255,244,220,0.95)', align: 'center', baseline: 'middle' });
       // 力度条
       const barX = 54;
       const barY = bodyY + 300;
@@ -1715,10 +1935,11 @@ export function drawFishing(app, modal) {
       app.text('远水：河豚/锦鲤/月光鱼概率↑', W - 22, bodyY + 352, { size: 13, weight: 500, color: C.inkSoft, align: 'right', baseline: 'middle' });
 
       const baitCount = s.pond.baits?.[modal.baitId] || 0;
-      const canCast = baitCount > 0 && castsLeft > 0;
+      const canCast = baitCount > 0;
       app.button({
-        x: 90, y: bodyY + 380, w: 300, h: 62, label: modal.charging ? `蓄力中 ${Math.round(modal.power)}%` : '按住蓄力 · 松手抛竿',
-        style: 'primary', size: 23, disabled: !canCast, pressed: modal.charging,
+        x: 90, y: bodyY + 380, w: 300, h: 62,
+        label: !canCast ? '这种饵没了，换一种或回鱼塘做饵' : (modal.charging ? `蓄力中 ${Math.round(modal.power)}%` : '按住蓄力 · 松手抛竿'),
+        style: 'primary', size: canCast ? 23 : 15, disabled: !canCast, pressed: modal.charging,
         id: 'fishing:cast',
         onDown: () => { if (modal.phase === 'ready' && canCast) { modal.charging = true; } },
         onUp: () => {
@@ -1728,8 +1949,8 @@ export function drawFishing(app, modal) {
           }
         },
       });
-      app.text(`今日还剩 ${castsLeft} 次机会 · 当前饵料 ${baitCount} 份 · 抛竿/提竿也会消耗机会`, W / 2, bodyY + 468, {
-        size: 13, weight: 500, color: C.muted, align: 'center', baseline: 'middle',
+      app.text(`不限次数 · 今日已钓 ${s.daily.fishCasts} 次 · 每次抛竿消耗 1 份饵料（当前 ${baitCount} 份）`, W / 2, bodyY + 468, {
+        size: 12.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle',
       });
       return;
     }
@@ -1740,34 +1961,8 @@ export function drawFishing(app, modal) {
       const py0 = bodyY + 6;
       const pw = 452;
       const ph = 280;
-      const shake = modal.shakeT > 0 ? Math.sin(app.t * 55) * (modal.phase === 'bite' ? 5 : 2.5) : 0;
-      drawWaterScene(app, px0, py0, pw, ph, app.t, {
-        after: (ctx2, sx, sy, sw, sh, wy) => {
-          const fx = W / 2 + shake;
-          const fy = wy + 44 + Math.sin(app.t * 3) * 3;
-          // 水面涟漪
-          ctx2.strokeStyle = modal.phase === 'bite' ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.4)';
-          ctx2.lineWidth = 2.5;
-          for (let i = 0; i < 2; i++) {
-            const r = 14 + ((app.t * 40 + i * 18) % 30);
-            ctx2.beginPath();
-            ctx2.ellipse(fx, fy + 14, r, r * 0.38, 0, 0, Math.PI * 2);
-            ctx2.stroke();
-          }
-          // 浮标
-          if (modal.phase === 'bite') {
-            app.fillRoundRect(fx - 4, fy + 4, 8, 22, 4, '#F2B441');
-            app.fillRoundRect(fx - 4, fy + 4, 8, 8, 4, '#B84A32');
-            // 感叹号
-            app.fillRoundRect(fx - 22, fy - 42, 44, 44, 14, '#B84A32');
-            app.pixel('!', fx, fy - 18, { size: 36, color: '#FFF4DC', align: 'center', baseline: 'middle' });
-          } else {
-            app.fillRoundRect(fx - 4, fy + 16, 8, 18, 4, '#F2B441');
-            app.fillRoundRect(fx - 4, fy + 16, 8, 7, 4, '#B84A32');
-            app.fillRoundRect(fx - 2, fy + 2, 4, 16, 2, '#5c3d2b');
-          }
-        },
-      });
+      drawFishingScene25D(app, modal, px0, py0, pw, ph, app.t);
+      app.fillRoundRect(W / 2 - 118, py0 + 14, 236, 60, 14, 'rgba(30,40,34,0.34)');
       app.pixel(modal.phase === 'bite' ? '真口！快提竿！' : '盯紧浮标……', W / 2, py0 + 34, {
         size: 26, color: modal.phase === 'bite' ? '#FFF4DC' : '#FFF4DC', align: 'center', baseline: 'middle', stroke: 'rgba(30,40,34,0.65)', strokeWidth: 5,
       });
@@ -1775,7 +1970,7 @@ export function drawFishing(app, modal) {
         size: 14, weight: 500, color: 'rgba(255,244,220,0.95)', align: 'center', baseline: 'middle',
       });
       // 深度/鱼影提示
-      app.text(`水深：${c.depthName} · 手感：${FISH_PATTERN_LABEL[c.pattern] || c.pattern}型 · 今日还剩 ${c.castsLeft} 次`, W / 2, py0 + ph + 22, {
+      app.text(`水深：${c.depthName} · 手感：${FISH_PATTERN_LABEL[c.pattern] || c.pattern}型 · 不限次数（每次抛竿 1 份饵）`, W / 2, py0 + ph + 22, {
         size: 13.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle',
       });
       const btnLabel = modal.phase === 'bite' ? '提竿！' : '提竿（别急）';
@@ -1793,7 +1988,7 @@ export function drawFishing(app, modal) {
         if (modal.phase === 'bite') startReel(app, modal);
         else failFishing(app, modal, '提早提竿，鱼被吓跑了……');
       }, { sound: 'none' });
-      app.text('别被假口骗到：假口提竿会惊鱼；真口窗口内提竿才能收线。', W / 2, py0 + ph + 118, {
+      app.text('浮标轻点/假晃都是假口，提前提竿会惊鱼；真口猛沉+水花+感叹号才提竿。', W / 2, py0 + ph + 118, {
         size: 12.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle',
       });
       if (modal.phase === 'bite') {
@@ -1871,7 +2066,7 @@ export function drawFishing(app, modal) {
     const fish = modal.cast ? FISH[modal.cast.fishId] : null;
     if (!fish) return;
     const panelY = bodyY + 8;
-    const canCastAgain = (GAME.dailyFishCasts - s.daily.fishCasts) > 0 && baitTotal(s) > 0;
+    const canCastAgain = baitTotal(s) > 0;
     if (modal.phase === 'caught' || modal.phase === 'gambled') {
       const caught = modal.caught || {};
       app.panel(30, panelY, 420, 218, { fill: '#e3f2f4', border: '#5A8f9a', radius: 16, line: 3, lift: 4, shadow: 'rgba(58,42,30,0.2)' });
@@ -1933,11 +2128,11 @@ export function drawFishing(app, modal) {
         app.button({ x: 140, y: panelY + 330, w: 200, h: 50, label: '见好就收', style: 'primary', size: 20, onClick: () => app.closeModal() });
         if (canCastAgain) {
           app.button({
-            x: 140, y: panelY + 390, w: 200, h: 44, label: `再钓一杆（剩 ${GAME.dailyFishCasts - s.daily.fishCasts}）`, style: 'secondary', size: 17,
+            x: 120, y: panelY + 390, w: 240, h: 44, label: `再钓一杆（饵料 ${baitTotal(s)} 份）`, style: 'secondary', size: 17,
             onClick: () => { app.closeModal(); openFishing(app); },
           });
         } else {
-          app.text('今天钓累了，或者没有饵料了。回鱼塘做点饵料，明天再来。', W / 2, panelY + 404, { size: 13.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
+          app.text('没有饵料了。回鱼塘做点饵料，马上就能继续钓。', W / 2, panelY + 404, { size: 13.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
         }
       }
       return;
@@ -1951,11 +2146,11 @@ export function drawFishing(app, modal) {
       app.text(modal.failReason || '没关系，饵料已消耗，下次手稳一点。', W / 2, panelY + 198, { size: 14, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
       if (canCastAgain) {
         app.button({
-          x: 110, y: panelY + 244, w: 260, h: 52, label: `再来一杆（剩 ${GAME.dailyFishCasts - s.daily.fishCasts} 次）`, style: 'primary', size: 20,
+          x: 100, y: panelY + 244, w: 280, h: 52, label: `再来一杆（饵料 ${baitTotal(s)} 份）`, style: 'primary', size: 19,
           onClick: () => { app.closeModal(); openFishing(app); },
         });
       } else {
-        app.text('今天钓累了，或者饵料不够了。回鱼塘做点饵料，明天再来。', W / 2, panelY + 250, { size: 14, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
+        app.text('没有饵料了。回鱼塘做点饵料，马上就能继续钓。', W / 2, panelY + 250, { size: 14, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
       }
       app.button({ x: 160, y: panelY + (canCastAgain ? 308 : 286), w: 160, h: 44, label: '回鱼塘', style: 'secondary', size: 17, onClick: () => app.closeModal() });
     }
