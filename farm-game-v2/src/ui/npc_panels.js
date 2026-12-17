@@ -8,8 +8,9 @@ import { drawSprite, drawFish } from './sprites.js';
 import * as A from '../core/actions.js';
 import * as N from '../core/npcs.js';
 import {
-  WHEEL_SEGMENTS, WHEEL_META, BET_AMOUNTS, BLACK_MARKET, NPC_DEFS, GAME,
+  WHEEL_SEGMENTS, WHEEL_META, BET_AMOUNTS, BLACK_MARKET, NPC_DEFS, GAME, GUNS, GUN_ORDER, GUNFIGHT,
 } from '../core/data.js';
+import * as Gcore from '../core/gunfight.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -257,7 +258,7 @@ export function drawBlackMarket(app, modal) {
   const offers = N.blackMarketOffers(s);
   const goods = BLACK_MARKET.goods;
   const loanH = info.active ? 122 : 34 + BLACK_MARKET.loans.length * 96 + 8;
-  const contentH = 8 + 52 + 12 + loanH + 12 + 30 + offers.length * 78 + 12 + 30 + goods.length * 88 + 30;
+  const contentH = 8 + 52 + 12 + loanH + 12 + 30 + offers.length * 78 + 12 + 30 + goods.length * 88 + 12 + 30 + GUN_ORDER.length * 96 + 76 + 36;
   app.sheet(modal, {
     title: '黑市',
     sub: '灰帽商人 · 河埠头 · 借钱收货，只认金币',
@@ -389,8 +390,93 @@ export function drawBlackMarket(app, modal) {
       });
       y += 88;
     });
-    app.text('灰帽哥常驻河埠头（木桥西侧河岸），下雨也摆摊。', W / 2, y + 10, { size: 11.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
+    y += 12;
+
+    // 军火（v2.3）：买枪 + 买子弹，用来和讨债人硬刚
+    const ammo = s.guns?.ammo || 0;
+    app.pixel('军火', 22, y + 10, { size: 18, color: C.ink, baseline: 'middle' });
+    app.text(`子弹 ${ammo} 发 · 讨债人上门时能拔枪硬刚（赢：欠款减半 + 宽限 2 天）`, 86, y + 11, { size: 11, weight: 500, color: '#8a4a6a', baseline: 'middle' });
+    y += 28;
+    GUN_ORDER.forEach((gid) => {
+      const g = GUNS[gid];
+      const owned = (s.guns?.owned || []).includes(gid);
+      const active = s.guns?.active === gid;
+      const canBuy = !owned && s.coins >= g.price;
+      app.panel(14, y, 452, 88, { fill: owned ? '#eef3e4' : C.paper, border: owned ? '#a9c29a' : '#b9a7c8', radius: 12, line: 2.5, lift: 3, shadow: 'rgba(58,42,30,0.16)' });
+      app.fillRoundRect(24, y + 14, 64, 60, 11, owned ? '#dcebcf' : '#ece4f2');
+      drawGunIcon(app, 56, y + 44, gid);
+      app.pixel(g.name, 100, y + 24, { size: 18, color: C.ink, baseline: 'middle' });
+      if (active) app.pill(100 + app.measurePixel(g.name, 18) + 8, y + 14, 50, 21, { fill: '#7fae6a', text: '使用中', color: '#1c3818', size: 11 });
+      else if (owned) app.pill(100 + app.measurePixel(g.name, 18) + 8, y + 14, 44, 21, { fill: '#e6dcc4', text: '已拥有', color: '#6b5746', size: 11 });
+      app.text(`伤害 ${g.dmg} · 射速 ${g.fireCd}s/发 · 弹匣 ${g.mag} 发 · 换弹 ${g.reload}s`, 100, y + 48, { size: 11.5, weight: 700, color: '#8a5a1c', baseline: 'middle' });
+      app.paragraph(g.desc, 100, y + 58, 250, { size: 10.8, weight: 500, color: C.inkSoft, lineHeight: 15, maxLines: 2 });
+      let label = `买 ${g.price}`;
+      let style = 'primary';
+      if (active) { label = '使用中'; style = 'secondary'; }
+      else if (owned) { label = '装备'; style = 'accent'; }
+      else if (!canBuy) { label = '金币不足'; style = 'secondary'; }
+      app.button({
+        x: 356, y: y + 24, w: 98, h: 42, label, style, size: 14, disabled: !(canBuy || (owned && !active)), id: `bm:gun:${gid}`,
+        onClick: () => {
+          const res = owned ? N.selectGun(s, gid) : N.buyGun(s, gid);
+          if (!app.handleResult(res)) return;
+          app.sfx.play('order');
+          app.toastMsg(owned ? `换上了${g.name}` : `买到${g.name}！记得再买点子弹`, 'success');
+        },
+      });
+      y += 96;
+    });
+    // 子弹
+    app.panel(14, y, 452, 64, { fill: '#f3edf7', border: '#b9a7c8', radius: 11, line: 2.2, lift: 2, shadow: 'rgba(58,42,30,0.12)' });
+    app.fillRoundRect(24, y + 10, 56, 44, 10, 'rgba(255,255,255,0.6)');
+    drawAmmoIcon(app, 52, y + 32);
+    app.pixel(`子弹 ×${GUNFIGHT.ammoPack}`, 92, y + 22, { size: 17, color: C.ink, baseline: 'middle' });
+    app.text(`${GUNFIGHT.ammoPrice} 金 / 包 · 现有 ${ammo} 发 · 打赢讨债人要省着打`, 92, y + 44, { size: 11, weight: 600, color: C.inkSoft, baseline: 'middle' });
+    app.button({
+      x: 356, y: y + 11, w: 98, h: 42, label: `买 1 包`, style: s.coins >= GUNFIGHT.ammoPrice ? 'primary' : 'secondary', size: 14, disabled: s.coins < GUNFIGHT.ammoPrice, id: 'bm:ammo',
+      onClick: () => {
+        const res = N.buyAmmo(s, 1);
+        if (!app.handleResult(res)) return;
+        app.sfx.play('coin');
+        app.toastMsg(`买了 ${res.add} 发子弹（现有 ${res.ammo} 发）`, 'success');
+      },
+    });
+    y += 76;
+    app.text('灰帽哥常驻河埠头（木桥西侧河岸），下雨也摆摊。', W / 2, y + 8, { size: 11.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
   });
+}
+
+// ------------------------------ 军火小图标 -----------------------------------
+function drawGunIcon(app, cx, cy, gid) {
+  const ctx = app.ctx;
+  if (gid === 'shotgun') {
+    app.fillRoundRect(cx - 26, cy - 6, 44, 8, 3, '#5c3d2b');
+    app.fillRoundRect(cx + 12, cy - 9, 18, 6, 3, '#3a302a');
+    app.fillRoundRect(cx - 22, cy + 2, 18, 8, 3, '#8a5a3c');
+    app.fillRoundRect(cx - 10, cy + 1, 8, 10, 3, '#4a3626');
+  } else if (gid === 'revolver') {
+    app.fillRoundRect(cx - 18, cy - 12, 34, 10, 4, '#4a6a8a');
+    app.fillRoundRect(cx - 10, cy - 10, 14, 12, 5, '#2f4a63');
+    app.fillRoundRect(cx - 12, cy - 2, 10, 16, 4, '#5c3d2b');
+    ctx.fillStyle = '#2b2320'; ctx.beginPath(); ctx.arc(cx - 7, cy + 3, 3, 0, Math.PI * 2); ctx.fill();
+  } else {
+    app.fillRoundRect(cx - 28, cy - 8, 50, 8, 3, '#3a5a3a');
+    app.fillRoundRect(cx + 20, cy - 6, 12, 5, 2, '#2b2320');
+    app.fillRoundRect(cx - 12, cy, 12, 14, 3, '#4a3626');
+    app.fillRoundRect(cx - 20, cy - 12, 14, 6, 3, '#2f4a2f');
+    app.fillRoundRect(cx + 2, cy - 13, 16, 6, 3, '#2f4a2f');
+  }
+}
+
+function drawAmmoIcon(app, cx, cy) {
+  const ctx = app.ctx;
+  for (let i = 0; i < 3; i++) {
+    const x = cx - 14 + i * 11;
+    app.fillRoundRect(x, cy - 12, 8, 22, 3, '#c9a06a');
+    app.fillRoundRect(x, cy - 14, 8, 8, 4, '#d9b25a');
+    app.ctx.fillStyle = '#e8675a';
+    app.ctx.fillRect(x + 2, cy - 20, 4, 8);
+  }
 }
 
 // ------------------------------ 讨债人 ---------------------------------------
@@ -406,8 +492,9 @@ export function drawCollector(app, modal) {
   }
   const overdue = info.overdue;
   const payAll = s.coins >= info.due;
+  const gunChk = Gcore.canStartGunfight(s);
   app.dialog(modal, {
-    w: 412, h: 344, y: 220, title: '讨债人上门',
+    w: 412, h: 412, y: 190, title: '讨债人上门',
     sub: overdue ? `已逾期 ${info.overdueDays} 天 · 灰帽哥的人` : '今天是还款日 · 灰帽哥的人',
     closeable: true,
   }, (x, y, w, h) => {
@@ -445,6 +532,17 @@ export function drawCollector(app, modal) {
       x: x + 36 + bw, y: y + 284, w: bw, h: 42, label: '今天先不还', style: 'secondary', size: 14, id: 'collector:later',
       onClick: () => app.closeModal(),
     });
+    if (gunChk.ok) {
+      app.fillRoundRect(x + 22, y + 332, w - 44, 72, 14, '#fbe9e3');
+      app.text(`有枪有子弹（${s.guns.ammo} 发 · ${gunChk.gun.name}）：拔枪硬刚！`, x + 36, y + 346, { size: 11.5, weight: 700, color: '#9c3a28', baseline: 'middle' });
+      app.text('赢：欠款减半 + 宽限 2 天（减到 0 一笔勾销）；输：被抢走 10% 金币', x + 36, y + 361, { size: 10.5, weight: 600, color: '#8a4a3a', baseline: 'middle' });
+      app.button({
+        x: x + 24, y: y + 371, w: w - 48, h: 28, label: '拔枪硬刚（进入枪战）', style: 'danger', size: 13.5, id: 'collector:gunfight',
+        onClick: () => app.replaceModal({ type: 'gunfight' }),
+      });
+    } else {
+      app.text(`想硬刚？${gunChk.reason}（黑市在河埠头）`, x + 26, y + 350, { size: 11.5, weight: 600, color: C.muted, baseline: 'middle' });
+    }
   });
 }
 

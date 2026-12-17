@@ -6,7 +6,7 @@
 export const GAME = {
   title: '溪桥小农庄',
   subtitle: '慢生活农场物语',
-  version: '2.2.0',
+  version: '2.3.0',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
   maxPlots: 20,
@@ -588,4 +588,43 @@ export const BLACK_MARKET = {
     { id: 'strawberry', w: 34 }, { id: 'pumpkin', w: 26 }, { id: 'starberry', w: 18 },
     { id: 'cloudrice', w: 14 }, { id: 'wheat', w: 8 },
   ],
+};
+
+
+// ------------------------------ 黑市军火 / 枪战（v2.3） -------------------------
+// 黑市可以买枪和子弹；讨债人上门时若有枪有子弹，可以选择「拔枪硬刚」
+export const GUNS = {
+  shotgun: {
+    id: 'shotgun', name: '老式猎枪', price: 800, dmg: 2, fireCd: 0.72, mag: 2, reload: 1.25,
+    tone: '#8a5a3c', desc: '声音大、威力足，就是只有两发，打完要拉栓换弹。',
+  },
+  revolver: {
+    id: 'revolver', name: '左轮手枪', price: 1500, dmg: 2, fireCd: 0.42, mag: 6, reload: 1.15,
+    tone: '#4a6a8a', desc: '六发弹巢、出手利落，均衡好用。',
+  },
+  rifle: {
+    id: 'rifle', name: '半自动步枪', price: 3500, dmg: 3, fireCd: 0.30, mag: 10, reload: 1.4,
+    tone: '#3a5a3a', desc: '十发弹匣、伤害最高，黑市压箱底的硬货。',
+  },
+};
+export const GUN_ORDER = ['shotgun', 'revolver', 'rifle'];
+
+export const GUNFIGHT = {
+  playerHp: 5,            // 玩家 5 颗心
+  bossHp: 6,              // 讨债人血量
+  thugHp: 3,              // 打手血量
+  bossDmg: 1,
+  thugDmg: 1,
+  aimTime: 1.25,          // 敌人抬手预警时间（红圈/感叹号，可被打断）
+  popTimeMin: 1.2,        // 敌人露头后到抬手的随机等待
+  popTimeMax: 1.8,
+  hideTime: 0.85,         // 开火后缩回掩体的时间
+  extraThugOverdue: 2,    // 逾期 >= 2 天时多来一个打手（共 3 人）
+  winDiscount: 0.5,       // 打赢：欠款减半（封口费）
+  winGraceDays: 2,        // 打赢：宽限 2 天（到期日重新计算，讨债人先撤）
+  loseCoinLoss: 0.10,     // 打输：被揍一顿并抢走 10% 金币
+  ammoPack: 10,           // 黑市子弹：10 发 / 包
+  ammoPrice: 50,
+  duckTime: 0.75,         // 躲避无敌时间
+  duckCd: 1.0,            // 躲避冷却
 };

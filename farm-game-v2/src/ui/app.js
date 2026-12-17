@@ -25,6 +25,7 @@ import * as P2 from './panels_play.js';
 import * as P3 from './drive.js';
 import * as NpcUI from './npc_panels.js';
 import * as HillUI from './hill.js';
+import * as GunUI from './gunfight.js';
 import { getActiveNpcs } from '../core/npcs.js';
 
 const easeOutCubic = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
@@ -722,6 +723,7 @@ export class App extends Framework {
       case 'fishing': P2.drawFishing(this, modal); break;
       case 'drive': P3.drawDrive(this, modal); break;
       case 'hill': HillUI.drawHill(this, modal); break;
+      case 'gunfight': GunUI.drawGunfight(this, modal); break;
       case 'merchant': NpcUI.drawMerchant(this, modal); break;
       case 'wheel': NpcUI.drawWheel(this, modal); break;
       case 'blackmarket': NpcUI.drawBlackMarket(this, modal); break;
@@ -979,6 +981,7 @@ export class App extends Framework {
       else if (top.type === 'bj' || top.type === 'sicbo' || top.type === 'baccarat') P2.updateCasino(this, top, dt);
       else if (top.type === 'drive') P3.updateDrive(this, top, dt);
       else if (top.type === 'hill') HillUI.updateHill(this, top, dt);
+      else if (top.type === 'gunfight') GunUI.updateGunfight(this, top, dt);
       else if (['merchant', 'wheel', 'blackmarket', 'collector'].includes(top.type)) NpcUI.updateNpcPanels(this, top, dt);
     }
     if (this.screen === 'game' && this.state) {
@@ -994,7 +997,7 @@ export class App extends Framework {
     if (!this.sfx || !this.sfx.setTrack) return;
     let track = 'village';
     if (this.screen === 'title' || !this.state) track = 'title';
-    else if (top && ['drive', 'hill'].includes(top.type)) track = 'drive';
+    else if (top && ['drive', 'hill', 'gunfight'].includes(top.type)) track = 'drive';
     else if (top && ['casino', 'bj', 'sicbo', 'baccarat', 'wheel'].includes(top.type)) track = 'casino';
     this.sfx.setTrack(track);
   }

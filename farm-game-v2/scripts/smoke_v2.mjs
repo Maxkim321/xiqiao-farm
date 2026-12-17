@@ -1,8 +1,9 @@
-// v2.2 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
+// v2.3 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
 // 用固定种子接管 Math.random，保证每次运行的断言数/结果完全一致
 import * as A from '../src/core/actions.js';
 import * as N from '../src/core/npcs.js';
 import * as Hcore from '../src/core/hill.js';
+import * as Gcore from '../src/core/gunfight.js';
 import {
   newGame, getNextUnpaidInstallment, getDueToday, getTotalDebt, isPaddyPlot,
   generateDeliveriesFor, estateInfo, getActiveVehicle, deliveryCarry, migrateState,
@@ -11,6 +12,7 @@ import {
   CROPS, FISH, ITEMS, BAITS, RECIPES, GAME, BLACKJACK, VILLAGE_REP, solarTermForDay,
   SICBO_BETS, BACCARAT_BETS, TOOLS, VEHICLES, ESTATE_TIERS, DESTINATIONS, DRIVE,
   WHEEL_SEGMENTS, WHEEL_META, MERCHANT_STOCK, BLACK_MARKET, NPC_DEFS, HILL_COMBAT, ENEMIES, REGIONS,
+  GUNS, GUN_ORDER, GUNFIGHT,
 } from '../src/core/data.js';
 import {
   drawPlayingCard, bjHand, bjCardValue, playBaccaratRound, sicboWin,
@@ -770,6 +772,97 @@ section('后山实操/快速远征');
   assert(Object.values(s.seeds).reduce((a, b) => a + b, 0) > 0 && s.xp > 0, 'repeated hill runs accumulate seeds and xp');
 }
 
+// ---------- 17. 黑市军火 & 村口枪战（v2.3） ----------
+section('黑市军火/枪战');
+{
+  // 买枪 / 换枪 / 买子弹
+  const s = newGame('challenge');
+  s.coins = 100;
+  assert(!N.buyGun(s, 'shotgun').ok, 'cannot buy gun when broke');
+  assert(!N.buyGun(s, 'nope').ok, 'unknown gun rejected');
+  s.coins = 6000;
+  const bg = N.buyGun(s, 'shotgun');
+  assert(bg.ok && s.guns.owned.includes('shotgun') && s.guns.active === 'shotgun' && s.coins === 6000 - GUNS.shotgun.price, 'buy shotgun: deducts coins, owns & equips');
+  assert(!N.buyGun(s, 'shotgun').ok, 'cannot buy same gun twice');
+  assert(N.buyGun(s, 'revolver').ok && s.guns.active === 'revolver', 'new gun auto-equips');
+  assert(N.selectGun(s, 'shotgun').ok && s.guns.active === 'shotgun', 'can switch active gun');
+  assert(!N.selectGun(s, 'rifle').ok, 'cannot equip unowned gun');
+  const ammo0 = s.guns.ammo;
+  const cAmmo = s.coins;
+  const ba = N.buyAmmo(s, 2);
+  assert(ba.ok && s.guns.ammo === ammo0 + GUNFIGHT.ammoPack * 2 && s.coins === cAmmo - GUNFIGHT.ammoPrice * 2, 'buyAmmo adds 10/pack and deducts 50/pack');
+  s.coins = 0;
+  assert(!N.buyAmmo(s, 1).ok, 'buyAmmo fails when broke');
+  assert(GUN_ORDER.length === 3 && GUNS.rifle.dmg > GUNS.revolver.dmg && GUNS.rifle.fireCd < GUNS.shotgun.fireCd, 'gun stats ordered sensibly');
+
+  // 能否开战
+  const g = newGame('challenge');
+  assert(!Gcore.canStartGunfight(g).ok, 'no gunfight without loan/collector');
+  g.blackloan = { active: true, loanId: 'small', principal: 300, due: 360, borrowedDay: 1, dueDay: 1, overdueDays: 0 };
+  assert(!Gcore.canStartGunfight(g).ok, 'no gunfight without a gun');
+  g.coins = 3000; N.buyGun(g, 'revolver');
+  const noAmmo = Gcore.canStartGunfight(g);
+  assert(!noAmmo.ok && /子弹/.test(noAmmo.reason), 'no gunfight without ammo');
+  N.buyAmmo(g, 1);
+  const okG = Gcore.canStartGunfight(g);
+  assert(okG.ok && okG.gun.id === 'revolver' && g.guns.ammo === 10, 'gunfight ready with gun + ammo + collector out');
+
+  // 计划：到期日 2 人；逾期 >= 2 天 3 人
+  const plan1 = Gcore.makeGunfightPlan(g);
+  assert(plan1.ok && plan1.plan.enemies.length === 2 && plan1.plan.enemies[0].boss && plan1.plan.enemies[0].hp === GUNFIGHT.bossHp, 'due-day plan: boss + 1 thug');
+  assert(plan1.plan.enemies[1].hp === GUNFIGHT.thugHp && plan1.plan.ammo === 10 && plan1.plan.playerHp === GUNFIGHT.playerHp, 'thug hp / ammo / player hp in plan');
+  g.blackloan.overdueDays = 2; g.day = g.blackloan.dueDay + 2;
+  const plan2 = Gcore.makeGunfightPlan(g);
+  assert(plan2.ok && plan2.plan.enemies.length === 3 && plan2.plan.overdue === true, 'overdue >= 2 days brings an extra thug (3 enemies)');
+
+  // 赢：欠款减半 + 宽限 2 天 + 扣子弹
+  g.day = 5; g.coins = 500;
+  g.blackloan = { active: true, loanId: 'mid', principal: 800, due: 390, borrowedDay: 1, dueDay: 4, overdueDays: 2 };
+  const win = Gcore.resolveGunfight(g, { outcome: 'win', shotsFired: 7 });
+  assert(win.ok && win.outcome === 'win', 'gunfight win resolves');
+  assert(win.discount === 195 && win.newDue === 195 && g.blackloan.due === 195 && g.blackloan.active === true, 'win halves debt (390 -> 195)');
+  assert(g.blackloan.overdueDays === 0 && g.blackloan.dueDay === 7 && win.graceDays === 2, 'win resets overdue and grants 2-day grace');
+  assert(win.shotsFired === 7 && g.guns.ammo === 3 && win.ammoLeft === 3, 'win consumes fired ammo');
+  assert(g.stats.gunfights === 1 && g.stats.gunfightWins === 1, 'gunfight stats tracked');
+  assert(N.getActiveNpcs(g).every((n) => n.id !== 'collector'), 'collector leaves during grace period after losing fight');
+  g.day = 7;
+  assert(N.getActiveNpcs(g).some((n) => n.id === 'collector'), 'collector returns on new due day');
+
+  // 赢到欠款归零 → 一笔勾销
+  const s2 = newGame('challenge'); s2.coins = 5000; N.buyGun(s2, 'revolver'); N.buyAmmo(s2, 1);
+  s2.blackloan = { active: true, loanId: 'small', principal: 300, due: 1, borrowedDay: 1, dueDay: 1, overdueDays: 0 };
+  const clear = Gcore.resolveGunfight(s2, { outcome: 'win', shotsFired: 4 });
+  assert(clear.ok && clear.cleared === true && clear.newDue === 0 && s2.blackloan.active === false, 'win reduced to 0 clears the black loan');
+  assert(N.getBlackLoanInfo(s2).canBorrow === true, 'can borrow again after gunfight cleared loan');
+  assert(s2.guns.ammo === 6, 'clearing loan also consumes ammo');
+
+  // 输：被抢 10% 金币，欠款不变，扣子弹
+  const s3 = newGame('challenge'); s3.coins = 3000; N.buyGun(s3, 'shotgun'); N.buyAmmo(s3, 1); s3.coins = 2000;
+  s3.blackloan = { active: true, loanId: 'small', principal: 300, due: 390, borrowedDay: 1, dueDay: 4, overdueDays: 1 };
+  s3.day = 5;
+  const lose = Gcore.resolveGunfight(s3, { outcome: 'lose', shotsFired: 3 });
+  assert(lose.ok && lose.outcome === 'lose', 'gunfight lose resolves');
+  assert(lose.coinsLost === 200 && s3.coins === 1800, 'lose costs 10% coins');
+  assert(s3.blackloan.due === 390 && s3.blackloan.overdueDays === 1 && s3.blackloan.dueDay === 4, 'lose leaves debt unchanged');
+  assert(s3.guns.ammo === 7, 'lose still consumes fired ammo');
+  assert(s3.stats.gunfights === 1 && s3.stats.gunfightWins === 0, 'lose stats tracked');
+
+  // 撤退：只扣子弹；shots 超过弹药时按剩余弹药封顶
+  const s4 = newGame('challenge'); s4.coins = 3000; N.buyGun(s4, 'revolver'); N.buyAmmo(s4, 1); s4.coins = 800;
+  s4.blackloan = { active: true, loanId: 'small', principal: 300, due: 360, borrowedDay: 1, dueDay: 1, overdueDays: 0 };
+  const ret = Gcore.resolveGunfight(s4, { outcome: 'retreat', shotsFired: 99 });
+  assert(ret.ok && ret.outcome === 'retreat' && ret.shotsFired === 10 && s4.guns.ammo === 0, 'retreat consumes fired ammo clamped to stock');
+  assert(s4.coins === 800 && s4.blackloan.due === 360 && s4.blackloan.active === true, 'retreat leaves coins and debt untouched');
+  assert(s4.stats.gunfights === 1 && s4.stats.gunfightWins === 0, 'retreat counts as a gunfight without win');
+
+  // 存档迁移默认值
+  const old = newGame('challenge');
+  delete old.guns; delete old.stats.gunfights; delete old.stats.gunfightWins;
+  const mig = migrateState(old);
+  assert(mig.guns && Array.isArray(mig.guns.owned) && mig.guns.active === null && mig.guns.ammo === 0, 'old save gets default guns state');
+  assert(mig.stats.gunfights === 0 && mig.stats.gunfightWins === 0, 'old save gets gunfight stats defaults');
+}
+
 // 汇总
-console.log(`\n===== v2.2 测试结果: ${passed} passed, ${failed} failed =====`);
+console.log(`\n===== v2.3 测试结果: ${passed} passed, ${failed} failed =====`);
 process.exit(failed ? 1 : 0);

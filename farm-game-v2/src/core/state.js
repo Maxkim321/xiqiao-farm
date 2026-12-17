@@ -240,6 +240,7 @@ export function newGame(mode = 'challenge') {
     merchant: { day: 1, bought: {} },
     blackmarket: { day: 1, sold: {} },
     blackloan: { active: false, loanId: null, principal: 0, due: 0, borrowedDay: 0, dueDay: 0, overdueDays: 0 },
+    guns: { owned: [], active: null, ammo: 0 },
     signIn: { dayIndex: 0, lastClaimDay: 0 },
     companions: { owned: { radish_pet: true }, active: 'radish_pet' },
     codex: {
@@ -301,6 +302,8 @@ export function newGame(mode = 'challenge') {
       fishPerfect: 0,
       drives: 0,
       driveHits: 0,
+      gunfights: 0,
+      gunfightWins: 0,
     },
     settings: {
       sfx: true,
@@ -405,6 +408,13 @@ export function migrateState(state) {
   if (state.blackmarket.day === undefined) state.blackmarket.day = state.day;
   state.blackloan ||= { active: false, loanId: null, principal: 0, due: 0, borrowedDay: 0, dueDay: 0, overdueDays: 0 };
   if (state.blackloan.overdueDays === undefined) state.blackloan.overdueDays = 0;
+  // v2.3：黑市军火（买的枪、当前用枪、子弹数）
+  state.guns ||= { owned: [], active: null, ammo: 0 };
+  if (!Array.isArray(state.guns.owned)) state.guns.owned = [];
+  if (state.guns.active === undefined) state.guns.active = state.guns.owned[0] || null;
+  if (state.guns.ammo === undefined) state.guns.ammo = 0;
+  state.stats.gunfights = state.stats.gunfights || 0;
+  state.stats.gunfightWins = state.stats.gunfightWins || 0;
   state.workshop ||= { crafted: 0 };
   state.codex ||= { crops: {}, fish: {}, enemies: {}, materials: {} };
   state.codex.crops ||= {};

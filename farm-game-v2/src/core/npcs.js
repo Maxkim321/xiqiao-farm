@@ -7,7 +7,7 @@
 //   - 具体站位坐标（spot → x,y）在 ui/world.js 的 NPC_SPOTS
 // 想加新 NPC：在 data.js 的 NPC_DEFS 加定义 → 这里写排期与交互动作 → ui/npc_panels.js 加弹窗
 // ---------------------------------------------------------------------------
-import { GAME, CROPS, FISH, ITEMS, PRODUCTS, NPC_DEFS, MERCHANT_STOCK, BLACK_MARKET } from './data.js';
+import { GAME, CROPS, FISH, ITEMS, PRODUCTS, NPC_DEFS, MERCHANT_STOCK, BLACK_MARKET, GUNS, GUN_ORDER, GUNFIGHT } from './data.js';
 import { createRng, hashString } from './rng.js';
 import { ok, fail, addCoins } from './ledger.js';
 
@@ -274,4 +274,42 @@ export function processBlackLoanNight(state) {
     plot.rotationBonus = false;
   }
   return { day: state.day, overdueDays: bl.overdueDays, extra, confiscated, repLoss, trampled, due: bl.due };
+}
+
+
+// ------------------------------ 黑市军火（v2.3） ------------------------------
+export function getOwnedGuns(state) {
+  const owned = state.guns?.owned || [];
+  return GUN_ORDER.filter((id) => owned.includes(id)).map((id) => ({ ...GUNS[id], active: state.guns.active === id }));
+}
+
+export function buyGun(state, gunId) {
+  const gun = GUNS[gunId];
+  if (!gun) return fail('没有这把枪');
+  state.guns ||= { owned: [], active: null, ammo: 0 };
+  if (!Array.isArray(state.guns.owned)) state.guns.owned = [];
+  if (state.guns.owned.includes(gunId)) return fail('已经有这把枪了');
+  if (state.coins < gun.price) return fail(`金币不够（需要 ${gun.price}）`);
+  state.coins -= gun.price;
+  state.guns.owned.push(gunId);
+  state.guns.active = gunId;
+  return ok({ gun });
+}
+
+export function selectGun(state, gunId) {
+  state.guns ||= { owned: [], active: null, ammo: 0 };
+  if (!GUNS[gunId] || !(state.guns.owned || []).includes(gunId)) return fail('还没有这把枪');
+  state.guns.active = gunId;
+  return ok({ gun: GUNS[gunId] });
+}
+
+/** 买子弹：默认 1 包（10 发 / 50 金） */
+export function buyAmmo(state, packs = 1) {
+  const n = Math.max(1, Math.min(20, packs | 0 || 1));
+  const cost = GUNFIGHT.ammoPrice * n;
+  if (state.coins < cost) return fail(`金币不够（需要 ${cost}）`);
+  state.coins -= cost;
+  state.guns ||= { owned: [], active: null, ammo: 0 };
+  state.guns.ammo = (state.guns.ammo || 0) + GUNFIGHT.ammoPack * n;
+  return ok({ ammo: state.guns.ammo, add: GUNFIGHT.ammoPack * n, cost });
 }
