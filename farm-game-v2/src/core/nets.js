@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
-// 河边地笼（渔网）与黑市电鱼（v2.6 核心逻辑，纯函数，无 DOM）
+// 河边地笼（渔网）与黑市电鱼（v2.6；v2.7 电鱼改为实操小游戏，核心只负责开局与结算）
 //  - 地笼：河边 3 个点位；不放饵/蚯蚓/玉米/虾米 可下网，睡一觉次日前收网
-//  - 电鱼：黑市买「电鱼机 + 电瓶」，来鱼快但约 20% 概率触电落水
+//  - 电鱼：黑市买「电鱼机 + 电瓶」，下河进入实操小游戏（v2.7），结束后结算
 // 表现层在 ui/world.js（河边网）与 ui/panels_core.js（河边渔具面板）
 // ---------------------------------------------------------------------------
 import { RIVER_NETS, ELECTRO, FISH, BAITS } from './data.js';
@@ -123,7 +123,7 @@ export function electroInfo(state) {
     batteries: e.batteries || 0,
     maxBatteries: ELECTRO.maxBatteries,
     canElectro: !!e.owned && (e.batteries || 0) > 0,
-    disasterRate: ELECTRO.disasterRate,
+    sessionTime: ELECTRO.sessionTime,
   };
 }
 
@@ -152,22 +152,47 @@ export function buyElectroBattery(state, qty = 1) {
 }
 
 /**
- * 下河电鱼：消耗 1 节电瓶。
- *  - 80% 成功：电到 2–3 条鱼直接进仓库
- *  - 20% 翻车：触电落水被河水冲走 → 损失 30% 金币（至少 50）、村誉 -3、剩余电瓶全丢
+ * 开始一次「下河电鱼」小游戏：校验电鱼机与电瓶，扣 1 节电瓶并累计使用次数。
+ * 具体电到多少鱼/是否翻车由小游戏过程决定，结束后调用 finishElectro 结算。
  */
-export function useElectro(state) {
+export function beginElectro(state) {
   ensureGear(state);
   const e = state.electro;
   if (!e.owned) return fail('还没有电鱼机，黑市有卖（过桥往南）');
   if ((e.batteries || 0) < 1) return fail('没有电瓶了，去黑市买几节电瓶');
   e.batteries -= 1;
   state.stats.electroUses = (state.stats.electroUses || 0) + 1;
-  const rng = createRng();
-  if (rng.chance(ELECTRO.disasterRate)) {
-    const batteriesLost = e.batteries;
+  return ok({
+    duration: ELECTRO.sessionTime,
+    batteriesLeft: e.batteries,
+    loadRate: ELECTRO.loadRate,
+    loadDecay: ELECTRO.loadDecay,
+    fieldRadius: ELECTRO.fieldRadius,
+    fieldLoadBonus: ELECTRO.fieldLoadBonus,
+    moveSpeed: ELECTRO.moveSpeed,
+    safeX: ELECTRO.safeX,
+    surgeTimes: ELECTRO.surgeTimes,
+    surgeWarn: ELECTRO.surgeWarn,
+    fishMax: ELECTRO.fishMax,
+    spawnMin: ELECTRO.spawnMin,
+    spawnMax: ELECTRO.spawnMax,
+    weights: ELECTRO.weights,
+    fishNeed: ELECTRO.fishNeed,
+  });
+}
+
+/**
+ * 结算「下河电鱼」：
+ *  - disaster=true（负荷拉满触电 / 急流冲走）：损失 30% 金币（至少 50）、村誉 -3、剩余电瓶全丢，本次渔获作废
+ *  - 正常上岸（时间到 / 收手上岸）：catches 形如 [{ fishId, qty }] 或 fishId 列表，直接入仓并解锁图鉴
+ */
+export function finishElectro(state, { catches = [], disaster = false } = {}) {
+  ensureGear(state);
+  const e = state.electro;
+  if (disaster) {
+    const batteriesLost = e.batteries || 0;
     e.batteries = 0;
-    const coinsLost = Math.min(state.coins, Math.max(ELECTRO.coinLossMin, Math.floor((state.coins || 0) * ELECTRO.coinLossRate)));
+    const coinsLost = Math.min(state.coins || 0, Math.max(ELECTRO.coinLossMin, Math.floor((state.coins || 0) * ELECTRO.coinLossRate)));
     if (coinsLost > 0) state.coins -= coinsLost;
     const repBefore = state.village?.rep || 0;
     const repLost = Math.min(repBefore, ELECTRO.repLoss);
@@ -175,28 +200,32 @@ export function useElectro(state) {
     state.stats.electroDisasters = (state.stats.electroDisasters || 0) + 1;
     return ok({
       disaster: true, coinsLost, repLost, batteriesLost,
-      batteriesLeft: 0, total: 0, catches: [],
+      batteriesLeft: 0, catches: [], total: 0, xp: 0,
     });
   }
-  const count = rng.int(ELECTRO.catchMin, ELECTRO.catchMax);
-  const pool = Object.values(FISH).filter((f) => (ELECTRO.weights[f.id] || 0) > 0);
-  const map = new Map();
+  const counts = new Map();
+  for (const entry of Array.isArray(catches) ? catches : []) {
+    const id = typeof entry === 'string' ? entry : entry && entry.fishId;
+    const qty = (typeof entry === 'object' && entry && entry.qty) ? Math.max(1, entry.qty | 0) : 1;
+    if (!id || !FISH[id]) continue;
+    counts.set(id, (counts.get(id) || 0) + qty);
+  }
+  const map = [];
   const firsts = [];
   let xp = 0;
-  for (let i = 0; i < count; i++) {
-    const fish = rng.weighted(pool, (f) => ELECTRO.weights[f.id] || 0);
-    state.barn[fish.id] = (state.barn[fish.id] || 0) + 1;
-    if (discover(state, 'fish', fish.id, 1)) firsts.push(fish.name);
-    xp += Math.round(fish.sell * 0.1) + 1;
-    const cur = map.get(fish.id) || { fishId: fish.id, name: fish.name, qty: 0, sell: fish.sell };
-    cur.qty += 1;
-    map.set(fish.id, cur);
+  let total = 0;
+  for (const [id, qty] of counts) {
+    const fish = FISH[id];
+    state.barn[id] = (state.barn[id] || 0) + qty;
+    if (discover(state, 'fish', id, qty)) firsts.push(fish.name);
+    xp += (Math.round(fish.sell * 0.1) + 1) * qty;
+    total += qty;
+    map.push({ fishId: id, name: fish.name, qty, sell: fish.sell });
   }
-  const catches = [...map.values()];
-  state.stats.electroFish = (state.stats.electroFish || 0) + count;
-  const xpInfo = addXp(state, xp);
+  state.stats.electroFish = (state.stats.electroFish || 0) + total;
+  const xpInfo = total > 0 ? addXp(state, xp) : { leveledUp: false, level: state.level, unlocked: [] };
   return ok({
-    disaster: false, catches, total: count, xp, xpInfo, firsts,
-    batteriesLeft: e.batteries,
+    disaster: false, catches: map, total, xp, xpInfo, firsts,
+    batteriesLeft: e.batteries || 0,
   });
 }

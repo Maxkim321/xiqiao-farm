@@ -1,4 +1,4 @@
-// v2.6 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
+// v2.7 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
 // 用固定种子接管 Math.random，保证每次运行的断言数/结果完全一致
 import * as A from '../src/core/actions.js';
 import * as N from '../src/core/npcs.js';
@@ -900,42 +900,37 @@ section('河边地笼/电鱼/游戏公告');
   assert(afterFish === beforeFish + col.total, 'net catch goes into barn');
   assert(!s.riverNets.east && Net.netStatus(s, 'east').state === 'empty', 'collecting clears the net spot');
 
-  // 电鱼：购买、成功、翻车（固定种子必然两种都会出现）
-  assert(!Net.useElectro(s).ok, 'cannot electro without a machine');
+  // 电鱼（v2.7 实操小游戏）：购买电鱼机/电瓶 → beginElectro（扣电瓶）→ finishElectro 正常/翻车结算
+  assert(!Net.beginElectro(s).ok, 'cannot start electro without a machine');
   s.coins = 0;
   assert(!Net.buyElectroMachine(s).ok, 'cannot buy electro machine when broke');
   s.coins = 2000;
   const bm = Net.buyElectroMachine(s);
   assert(bm.ok && s.coins === 2000 - ELECTRO.machinePrice && s.electro.owned, 'buy electro machine deducts 480');
-  const bbat = Net.buyElectroBattery(s, 1);
-  assert(bbat.ok && s.electro.batteries === 1 && s.coins === 2000 - ELECTRO.machinePrice - ELECTRO.batteryPrice, 'buy electro battery deducts 40');
-  s.village.rep = 30;
-  let sawSuccess = false, sawDisaster = false, guard = 0;
-  while ((!sawSuccess || !sawDisaster) && guard++ < 80) {
-    if (s.electro.batteries < 1) {
-      s.coins = Math.max(s.coins, 4000);
-      if (!Net.buyElectroBattery(s, 1).ok) break;
-    }
-    s.coins = Math.max(s.coins, 4000);
-    s.village.rep = Math.max(s.village.rep || 0, 3);
-    const coinsBefore = s.coins;
-    const repBefore = s.village.rep;
-    const batsBefore = s.electro.batteries;
-    const res = Net.useElectro(s);
-    assert(res.ok, 'electro use resolves');
-    if (res.disaster) {
-      sawDisaster = true;
-      const expectLoss = Math.min(coinsBefore, Math.max(ELECTRO.coinLossMin, Math.floor(coinsBefore * ELECTRO.coinLossRate)));
-      assert(res.coinsLost === expectLoss && s.coins === coinsBefore - expectLoss, 'electro disaster loses 30% coins (min 50)');
-      assert(res.batteriesLost === batsBefore - 1 && res.batteriesLeft === 0 && s.electro.batteries === 0, 'electro disaster washes away remaining batteries');
-      assert(s.village.rep === Math.max(0, repBefore - ELECTRO.repLoss), 'electro disaster deducts village rep');
-    } else {
-      sawSuccess = true;
-      assert(res.total >= ELECTRO.catchMin && res.total <= ELECTRO.catchMax && res.catches.length >= 1, 'electro success catches 2-3 fish');
-    }
-  }
-  assert(sawSuccess && sawDisaster, 'electro can both succeed and flip over in the river');
-  assert(s.stats.electroUses >= 2 && s.stats.electroDisasters >= 1, 'electro usage/disaster stats tracked');
+  const bbat = Net.buyElectroBattery(s, 2);
+  assert(bbat.ok && s.electro.batteries === 2 && s.coins === 2000 - ELECTRO.machinePrice - ELECTRO.batteryPrice * 2, 'buy electro batteries deducts 40 each');
+  const start = Net.beginElectro(s);
+  assert(start.ok && s.electro.batteries === 1 && s.stats.electroUses === 1 && start.duration === ELECTRO.sessionTime, 'beginElectro consumes 1 battery and returns session plan');
+  assert(start.loadRate === ELECTRO.loadRate && start.fieldRadius === ELECTRO.fieldRadius && start.surgeTimes.length >= 2 && start.fishNeed.koi > start.fishNeed.crucian, 'electro plan carries load/field/surge/fishNeed tuning');
+  s.barn = {}; s.codex.fish = {}; s.coins = 2000;
+  const okEnd = Net.finishElectro(s, { catches: ['crucian', 'crucian', { fishId: 'koi', qty: 1 }, 'moonfish'] });
+  assert(okEnd.ok && !okEnd.disaster && okEnd.total === 4 && s.barn.crucian === 2 && s.barn.koi === 1 && s.barn.moonfish === 1, 'finishElectro stores caught fish in barn');
+  assert(okEnd.firsts.includes('锦鲤') && okEnd.firsts.includes('月光鱼') && s.codex.fish.koi.discovered, 'electro catch unlocks fish codex');
+  assert(okEnd.xp > 0 && s.coins === 2000 && okEnd.batteriesLeft === 1, 'electro success grants xp, no coin loss, keeps remaining batteries');
+  assert(s.stats.electroFish === 4, 'electro fish stat tracks total');
+  const emptyEnd = Net.finishElectro(s, { catches: [] });
+  assert(emptyEnd.ok && emptyEnd.total === 0 && emptyEnd.xp === 0, 'finishElectro with empty bucket settles safely');
+  const start2 = Net.beginElectro(s);
+  s.electro.batteries = 3; s.coins = 2000; s.village.rep = 10;
+  const dis = Net.finishElectro(s, { disaster: true });
+  assert(dis.ok && dis.disaster === true && dis.coinsLost === 600 && s.coins === 1400, 'electro disaster loses 30% coins');
+  assert(dis.batteriesLost === 3 && s.electro.batteries === 0 && dis.batteriesLeft === 0, 'electro disaster washes away remaining batteries');
+  assert(dis.repLost === ELECTRO.repLoss && s.village.rep === 10 - ELECTRO.repLoss, 'electro disaster deducts village rep');
+  assert(s.stats.electroDisasters === 1 && s.stats.electroUses === 2, 'electro usage/disaster stats tracked');
+  s.coins = 20; s.electro.batteries = 1; s.village.rep = 0;
+  const disPoor = Net.finishElectro(s, { disaster: true });
+  assert(disPoor.coinsLost === 20 && s.coins === 0 && disPoor.repLost === 0, 'electro disaster min loss clamps to coins / rep');
+  assert(start2.ok, 'second electro session starts');
   s.electro.batteries = ELECTRO.maxBatteries;
   assert(!Net.buyElectroBattery(s, 1).ok, 'electro batteries capped at max');
 
@@ -954,5 +949,5 @@ section('河边地笼/电鱼/游戏公告');
 }
 
 // 汇总
-console.log(`\n===== v2.6 测试结果: ${passed} passed, ${failed} failed =====`);
+console.log(`\n===== v2.7 测试结果: ${passed} passed, ${failed} failed =====`);
 process.exit(failed ? 1 : 0);

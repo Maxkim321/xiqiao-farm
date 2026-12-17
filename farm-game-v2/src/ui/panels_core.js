@@ -1279,27 +1279,15 @@ export function drawNets(app, modal) {
     app.panel(14, y, 452, panelH, { fill: '#fbe9e3', border: '#d3978a', radius: 12, line: 2.2, lift: 2, shadow: 'rgba(58,42,30,0.12)' });
     if (!info.owned) {
       app.text('还没买电鱼机：黑市（过桥往南）有卖，480 金/台 + 电瓶 40 金/节。', 28, y + 30, { size: 12.5, weight: 600, color: '#7a3a2e', baseline: 'middle' });
-      app.paragraph('电鱼属于违禁渔具：来鱼快，但约 20% 概率触电落水被河水冲走——损失 30% 金币、村誉 -3、剩余电瓶全丢。想清楚了再买。', 28, y + 46, 420, { size: 11, weight: 500, color: '#8a5a4a', lineHeight: 16, maxLines: 3 });
+      app.paragraph('电鱼属于违禁渔具：下河亲手操作（走位/按住通电），触电负荷拉满或急流来时没回安全石，会被河水冲走——损失 30% 金币、村誉 -3、剩余电瓶全丢。', 28, y + 46, 420, { size: 11, weight: 500, color: '#8a5a4a', lineHeight: 16, maxLines: 3 });
     } else {
       app.pixel(`电鱼机 · 电瓶 ×${info.batteries}`, 28, y + 24, { size: 17, color: '#7a2e24', baseline: 'middle' });
-      app.text(`每用一次消耗 1 节电瓶，电到 ${ELECTRO.catchMin}–${ELECTRO.catchMax} 条鱼（直接进仓库）`, 28, y + 46, { size: 11.5, weight: 600, color: '#7a3a2e', baseline: 'middle' });
-      app.text(`约 ${Math.round(ELECTRO.disasterRate * 100)}% 概率触电落水：损失 ${Math.round(ELECTRO.coinLossRate * 100)}% 金币（至少 ${ELECTRO.coinLossMin}）+ 村誉 -${ELECTRO.repLoss} + 剩余电瓶`, 28, y + 64, { size: 11, weight: 600, color: '#9c3a28', baseline: 'middle' });
+      app.text(`每局消耗 1 节电瓶 · 限时 ${ELECTRO.sessionTime} 秒：左右走位、按住通电电鱼，松手泄放负荷`, 28, y + 46, { size: 11.2, weight: 600, color: '#7a3a2e', baseline: 'middle' });
+      app.text(`负荷满 ${ELECTRO.maxLoad}/急流没躲过 → 被冲走：损失 ${Math.round(ELECTRO.coinLossRate * 100)}% 金币 + 村誉 -${ELECTRO.repLoss} + 剩余电瓶`, 28, y + 64, { size: 10.4, weight: 600, color: '#9c3a28', baseline: 'middle' });
       app.button({
         x: 28, y: y + 82, w: 190, h: 46, label: info.batteries > 0 ? '下河电鱼（消耗 1 电瓶）' : '没有电瓶了',
         style: 'danger', size: 14, disabled: info.batteries <= 0, id: 'electro:use',
-        onClick: () => {
-          const res = NetCore.useElectro(s);
-          if (!app.handleResult(res)) return;
-          if (res.disaster) {
-            app.sfx.play('lose');
-            app.toastMsg(`触电落水！你被河水冲到下游二里地，幸好被村民捞起……损失 ${res.coinsLost} 金币${res.repLost ? `、村誉 -${res.repLost}` : ''}${res.batteriesLost ? `、冲走 ${res.batteriesLost} 节电瓶` : ''}`, 'error');
-          } else {
-            app.sfx.play('order');
-            app.confetti(W / 2, 260, 20);
-            const txt = res.catches.map((c) => `${c.name}×${c.qty}`).join('、');
-            app.toastMsg(`电鱼得手：${txt}（+${res.xp} 经验，剩余电瓶 ${res.batteriesLeft}）`, 'success');
-          }
-        },
+        onClick: () => { app.openModal({ type: 'electro' }); },
       });
       app.button({
         x: 234, y: y + 82, w: 218, h: 46, label: '没电瓶了？黑市 40 金/节', style: 'secondary', size: 13,

@@ -455,7 +455,7 @@ export function drawBlackMarket(app, modal) {
     if (!el.owned) {
       app.pixel('电鱼机', 100, y + 24, { size: 18, color: C.ink, baseline: 'middle' });
       app.text(`${ELECTRO.machinePrice} 金 · 附送 0 电瓶（另买 ${ELECTRO.batteryPrice} 金/节）`, 100, y + 46, { size: 11.2, weight: 600, color: '#8a5a1c', baseline: 'middle' });
-      app.paragraph('来鱼快：电一下 2–3 条鱼；约 20% 概率触电落水被河水冲走，损失 30% 金币、村誉 -3、剩余电瓶。', 100, y + 55, 250, { size: 10.5, weight: 500, color: C.inkSoft, lineHeight: 14.5, maxLines: 2 });
+      app.paragraph('下河亲手操作（走位/按住通电）；负荷拉满或急流没躲过会被冲走，损失 30% 金币 + 村誉 -3 + 剩余电瓶。', 100, y + 55, 248, { size: 10.2, weight: 500, color: C.inkSoft, lineHeight: 14, maxLines: 2 });
       app.button({
         x: 356, y: y + 24, w: 98, h: 44, label: s.coins >= ELECTRO.machinePrice ? `买 ${ELECTRO.machinePrice}` : '金币不足',
         style: s.coins >= ELECTRO.machinePrice ? 'danger' : 'secondary', size: 14,
@@ -471,7 +471,8 @@ export function drawBlackMarket(app, modal) {
       app.pixel('电鱼机（已拥有）', 100, y + 22, { size: 16, color: C.ink, baseline: 'middle' });
       app.pill(100 + app.measurePixel('电鱼机（已拥有）', 16) + 6, y + 11, 64, 21, { fill: '#e6dcc4', text: `电瓶×${el.batteries}`, color: '#5a3a2a', size: 10.5 });
       app.text(`电瓶 ${el.batteries}/${el.maxBatteries} · ${ELECTRO.batteryPrice} 金/节（河边渔具面板使用）`, 100, y + 44, { size: 11.2, weight: 600, color: '#7a3a2e', baseline: 'middle' });
-      app.text(`约 ${Math.round(ELECTRO.disasterRate * 100)}% 概率触电落水：损失 ${Math.round(ELECTRO.coinLossRate * 100)}% 金币 + 村誉 -${ELECTRO.repLoss} + 剩余电瓶`, 100, y + 64, { size: 10.2, weight: 600, color: '#9c3a28', baseline: 'middle' });
+      app.text('负荷满/急流没躲过 → 被河水冲走：', 100, y + 62, { size: 10.0, weight: 600, color: '#9c3a28', baseline: 'middle' });
+      app.text(`损失 ${Math.round(ELECTRO.coinLossRate * 100)}% 金币 + 村誉 -${ELECTRO.repLoss} + 剩余电瓶`, 100, y + 76, { size: 10.0, weight: 600, color: '#9c3a28', baseline: 'middle' });
       const canBat = el.batteries < el.maxBatteries && s.coins >= ELECTRO.batteryPrice;
       app.button({
         x: 356, y: y + 24, w: 98, h: 44, label: el.batteries >= el.maxBatteries ? '带满了' : `电瓶 ${ELECTRO.batteryPrice}`,
