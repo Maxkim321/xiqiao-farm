@@ -309,6 +309,9 @@ export function newGame(mode = 'challenge') {
       sfx: true,
       safeMode: true,
       bgm: true,
+      joyMode: 'dynamic',   // dynamic = 跟随手指（王者荣耀式）；fixed = 固定角落
+      controlScale: 1,      // 0.86 小 / 1 标准 / 1.16 大
+      mirrorControls: false, // true = 摇杆换到右侧、互动键换到左侧（左撇子）
     },
     tipIndex: 0,
   };
@@ -433,6 +436,12 @@ export function migrateState(state) {
   state.settings ||= { sfx: true, safeMode: true, bgm: true };
   state.settings.safeMode = state.settings.safeMode !== false;
   state.settings.bgm = state.settings.bgm !== false;
+  state.settings.joyMode = state.settings.joyMode === 'fixed' ? 'fixed' : 'dynamic';
+  {
+    const cs = Number(state.settings.controlScale);
+    state.settings.controlScale = (cs === 0.86 || cs === 1 || cs === 1.16) ? cs : 1;
+  }
+  state.settings.mirrorControls = state.settings.mirrorControls === true;
   if (!state.pond) state.pond = { slots: [], feeds: 2 };
   if (!Array.isArray(state.pond.slots)) state.pond.slots = [];
   while (state.pond.slots.length < 6) state.pond.slots.push(null);

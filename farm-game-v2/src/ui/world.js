@@ -210,6 +210,7 @@ export function buildWorld() {
     { id: 'shop', label: '农机店', x: 300, y: 738, r: 54, bubble: { x: 300, y: 628 } },
     { id: 'farm', label: '农田木牌', x: 598, y: 486, r: 44, bubble: { x: 598, y: 410 } },
     { id: 'board', label: '公告栏', x: 656, y: 566, r: 48, bubble: { x: 656, y: 498 } },
+    { id: 'pond', label: '鱼塘', x: 864, y: 306, r: 64, bubble: { x: 864, y: 214 } },
     { id: 'gate', label: '村口', x: 640, y: 912, r: 56, bubble: { x: 640, y: 830 } },
     { id: 'hill', label: '后山', x: 112, y: 186, r: 54, bubble: { x: 112, y: 108 } },
     { id: 'trike', label: '三轮车', x: 384, y: 712, r: 46, bubble: { x: 384, y: 650 } },

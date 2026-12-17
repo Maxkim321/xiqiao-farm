@@ -1426,15 +1426,15 @@ export function advanceDay(state) {
 export function tutorialHint(state) {
   const bl = state.blackloan;
   if (bl?.active && state.day >= bl.dueDay) return '黑市借款到期了！去农田口找讨债人还钱';
-  if (deliveryCarry(state).length) return '货已装车！去村口或车旁按 A 开车送货';
+  if (deliveryCarry(state).length) return '货已装车！点右下互动键出车';
   if (state.day === 1) {
     const ready = state.plots.find((p) => p.cropId && p.growth >= CROPS[p.cropId].days);
-    if (ready) return '走到冒星星的田块旁，按 A 收获';
+    if (ready) return '田块冒星了：点右下互动键收获';
     if (!state.orders.some((o) => o.done)) return '村道边的公告栏可以接订单，交单更赚钱';
   }
   if (state.coins < 30) return '金币不多了：去公告栏交订单，或到村口棋牌室碰碰运气……';
   const baitTotal = (state.pond.baits?.worm || 0) + (state.pond.baits?.corn || 0) + (state.pond.baits?.shrimp || 0);
-  if (state.daily.fishCasts < GAME.dailyFishCasts && baitTotal > 0) return '鱼塘栈道按 A 钓鱼：蓄力→辨口→收线';
+  if (state.daily.fishCasts < GAME.dailyFishCasts && baitTotal > 0) return '鱼塘栈道：点右下互动键钓鱼';
   if ((state.daily.expeditionsLeft || 0) > 0) return '后山：可亲自上山实操，或快速远征';
   return '田边木牌看总览；农机店买农机和车；累了回老屋睡觉';
 }

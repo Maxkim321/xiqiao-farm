@@ -1,4 +1,4 @@
-// v2.4 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
+// v2.5 核心逻辑冒烟测试：node scripts/smoke_v2.mjs
 // 用固定种子接管 Math.random，保证每次运行的断言数/结果完全一致
 import * as A from '../src/core/actions.js';
 import * as N from '../src/core/npcs.js';
@@ -50,6 +50,7 @@ assert(s.tools.sprinkler === false && s.tools.harvester === false && s.tools.see
 assert(s.vehicles.owned.length === 1 && s.vehicles.owned[0] === 'trike' && s.vehicles.active === 'trike', 'default trike');
 assert(s.estate.pts === 0 && s.estate.tier === 0, 'estate starts 0');
 assert(s.settings.bgm === true, 'bgm on by default');
+assert(s.settings.joyMode === 'dynamic' && s.settings.controlScale === 1 && s.settings.mirrorControls === false, 'v2.5 control settings defaults (dynamic joystick / standard size / default layout)');
 assert(s.casino.sicbo && s.casino.sicbo.total === 0 && s.casino.baccarat, 'new casino tables present');
 assert(estateInfo(s).tier.name === '小农户', 'estate tier name');
 
@@ -529,6 +530,7 @@ section('旧存档迁移');
   delete old.casino.sicbo; delete old.casino.baccarat;
   old.casino.dice = { active: false, phase: 'idle' };
   delete old.settings.bgm;
+  old.settings.joyMode = 'weird'; old.settings.controlScale = 2; old.settings.mirrorControls = 'x';
   const mig = migrateState(old);
   assert(Array.isArray(mig.delivery.carry) && mig.delivery.carry.length === 1 && mig.delivery.carry[0].id === 'delx', 'old single carry migrated to array');
   assert(mig.delivery.list[0].dest === 0 && mig.delivery.list[0].destName === DESTINATIONS[0].name, 'old delivery offer gets destination');
@@ -536,6 +538,7 @@ section('旧存档迁移');
   assert(mig.vehicles && mig.vehicles.owned.includes('trike') && mig.vehicles.active === 'trike', 'vehicle defaults added');
   assert(mig.estate && mig.estate.pts === 0 && mig.estate.tier === 0, 'estate defaults added');
   assert(mig.settings.bgm === true, 'bgm setting defaults on');
+  assert(mig.settings.joyMode === 'dynamic' && mig.settings.controlScale === 1 && mig.settings.mirrorControls === false, 'control settings fall back to safe defaults on old/invalid saves');
   assert(mig.casino.sicbo && mig.casino.sicbo.total === 0 && mig.casino.sicbo.bets.small === 0, 'sicbo state added');
   assert(mig.casino.baccarat && mig.casino.baccarat.phase === 'idle', 'baccarat state added');
   assert(mig.casino.dice === undefined, 'old dice state removed');
@@ -866,5 +869,5 @@ section('黑市军火/枪战');
 }
 
 // 汇总
-console.log(`\n===== v2.4 测试结果: ${passed} passed, ${failed} failed =====`);
+console.log(`\n===== v2.5 测试结果: ${passed} passed, ${failed} failed =====`);
 process.exit(failed ? 1 : 0);

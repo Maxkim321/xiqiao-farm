@@ -24,6 +24,21 @@ const DASH_BUFFER = 0.14;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clamp01 = (v) => clamp(v, 0, 1);
 
+/** v2.5 操作布局：跟随设置里的摇杆方式 / 按键大小 / 左右镜像（与村庄操作保持一致） */
+function hillLayout(app) {
+  const st = app.state?.settings || {};
+  const cs = Number(st.controlScale);
+  const scale = (cs === 0.86 || cs === 1 || cs === 1.16) ? cs : 1;
+  const mirror = st.mirrorControls === true;
+  const mx = (x) => (mirror ? W - x : x);
+  return {
+    scale, mirror, s: scale,
+    base: { x: mx(84), y: 770, r: 48 * scale, maxR: 46 * scale, knob: 22 * scale },
+    attack: { x: mx(400), y: 762, r: 46 * scale },
+    dodge: { x: mx(292), y: 790, r: 38 * scale },
+  };
+}
+
 function ensureHill(app, modal) {
   if (modal.run) return modal.run;
   const res = Hcore.startHillRun(app.state, { withBento: !!modal.bento });
@@ -45,7 +60,7 @@ function ensureHill(app, modal) {
       dashCd: 0, dashT: 0, dashX: 0, dashY: 0,
       attackHeld: false, bufAttack: 0, bufDash: 0, dodgeShoutCd: 0,
     },
-    joy: { active: false, id: null, ox: 84, oy: 770, kx: 0, ky: 0 },
+    joy: { active: false, id: null, ox: 84, oy: 770, kx: 0, ky: 0, maxR: 46 },
     ghosts: [], particles: [], floaters: [], banner: null, shake: 0,
     endType: null, endDelay: 0, over: false, prevKeys: new Set(),
     started: 0,
@@ -273,11 +288,24 @@ function endRun(app, modal, run, victory, dead = false) {
 export function onPointerDown(app, modal, p, e) {
   const run = modal.run;
   if (!run || run.error || run.over) return false;
-  if (p.x < 230 && p.y > 640) {
+  const L = hillLayout(app);
+  const st = app.state?.settings || {};
+  const dynamic = st.joyMode !== 'fixed';
+  const side = L.mirror ? p.x > W - 252 : p.x < 252;
+  const zone = dynamic
+    ? (side && p.y > 250)
+    : (side && p.y > 640 && (L.mirror ? p.x > W - 230 : p.x < 230));
+  if (zone) {
     run.joy.active = true;
     run.joy.id = e.pointerId;
-    run.joy.ox = clamp(p.x, 52, 226);
-    run.joy.oy = clamp(p.y, 648, H - 56);
+    run.joy.maxR = L.base.maxR;
+    if (dynamic) {
+      run.joy.ox = L.mirror ? clamp(p.x, W - 242, W - 50) : clamp(p.x, 50, 242);
+      run.joy.oy = clamp(p.y, 260, H - 58);
+    } else {
+      run.joy.ox = L.base.x;
+      run.joy.oy = L.base.y;
+    }
     run.joy.kx = 0;
     run.joy.ky = 0;
     return true;
@@ -288,10 +316,10 @@ export function onPointerDown(app, modal, p, e) {
 export function onPointerMove(app, modal, p, e) {
   const run = modal.run;
   if (!run?.joy?.active || e.pointerId !== run.joy.id) return;
-  let dx = p.x - run.joy.ox;
-  let dy = p.y - run.joy.oy;
+  let dx = p.x - (Number.isFinite(run.joy.ox) ? run.joy.ox : 84);
+  let dy = p.y - (Number.isFinite(run.joy.oy) ? run.joy.oy : 770);
   const len = Math.hypot(dx, dy);
-  const maxR = 46;
+  const maxR = run.joy.maxR || 46;
   if (len > maxR) { dx = (dx / len) * maxR; dy = (dy / len) * maxR; }
   run.joy.kx = dx;
   run.joy.ky = dy;
@@ -324,8 +352,9 @@ export function updateHill(app, modal, dt) {
   run.prevKeys = new Set(keys);
 
   // 输入方向
-  let ix = run.joy.kx / 46;
-  let iy = run.joy.ky / 46;
+  const joyR = run.joy.maxR || 46;
+  let ix = run.joy.kx / joyR;
+  let iy = run.joy.ky / joyR;
   if (Math.hypot(ix, iy) < 0.15) {
     ix = 0; iy = 0;
     if (has('a', 'arrowleft')) ix -= 1;
@@ -657,7 +686,7 @@ export function drawHill(app, modal) {
   }
 
   // 操作提示
-  app.text('移动 摇杆 / WASD · 按住挥锄 · 闪避朝摇杆方向翻滚（无敌）', W / 2, 676, { size: 12, weight: 600, color: 'rgba(255,255,255,0.85)', align: 'center', baseline: 'middle', stroke: 'rgba(24,32,24,0.7)', strokeWidth: 3 });
+  app.text('摇杆移动 · 按住挥锄 · 闪避朝摇杆方向翻滚（无敌）', W / 2, 676, { size: 12, weight: 600, color: 'rgba(255,255,255,0.85)', align: 'center', baseline: 'middle', stroke: 'rgba(24,32,24,0.7)', strokeWidth: 3 });
 
   // 横幅
   if (run.banner) {
@@ -673,25 +702,29 @@ export function drawHill(app, modal) {
     ctx.restore();
   }
 
-  // 底部控件：摇杆 + 挥锄 + 闪避
-  // 摇杆（按住时底盘跟随触点，方向盘与手指不再错位）
-  const jx = run.joy.active ? run.joy.ox : 84;
-  const jy = run.joy.active ? run.joy.oy : 770;
+  // 底部控件：摇杆 + 挥锄 + 闪避（跟随设置里的摇杆方式 / 按键大小 / 左右镜像）
+  const L = hillLayout(app);
+  const sc = L.s;
+  const jx = run.joy.active && Number.isFinite(run.joy.ox) ? run.joy.ox : L.base.x;
+  const jy = run.joy.active && Number.isFinite(run.joy.oy) ? run.joy.oy : L.base.y;
+  const jr = L.base.r;
   ctx.fillStyle = 'rgba(43,35,24,0.3)';
-  ctx.beginPath(); ctx.arc(jx, jy, 48, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,244,220,0.35)';
+  ctx.beginPath(); ctx.arc(jx, jy, jr, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = run.joy.active ? 'rgba(255,233,168,0.62)' : 'rgba(255,244,220,0.35)';
   ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(jx, jy, 46, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(jx, jy, Math.max(6, jr - 2 * sc), 0, Math.PI * 2); ctx.stroke();
   const kx = jx + (run.joy.active ? run.joy.kx : 0);
   const ky = jy + (run.joy.active ? run.joy.ky : 0);
+  const knob = L.base.knob;
   ctx.fillStyle = '#3a2a1a';
-  ctx.beginPath(); ctx.arc(kx, ky + 4, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(kx, ky + 4, knob, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = C.border;
-  ctx.beginPath(); ctx.arc(kx, ky, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(kx, ky, knob, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = run.joy.active ? '#F2D9A4' : C.paper;
-  ctx.beginPath(); ctx.arc(kx, ky, 17, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(kx, ky, Math.max(4, knob - 5 * sc), 0, Math.PI * 2); ctx.fill();
+
   // 挥锄键（按下即出招，按住自动连挥）
-  const ax = 400; const ay = 762; const ar = 46;
+  const ax = L.attack.x; const ay = L.attack.y; const ar = L.attack.r;
   const aPressed = app.activeHit && app.activeHit.id === 'hill:attack';
   const aCd = p.atkCd > 0;
   ctx.fillStyle = aCd ? '#5a4a3a' : '#1F3A16';
@@ -700,7 +733,7 @@ export function drawHill(app, modal) {
   ctx.beginPath(); ctx.arc(ax, ay + (aPressed ? 3 : 0), ar, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = aCd ? '#8a7a66' : C.green;
   ctx.beginPath(); ctx.arc(ax, ay + (aPressed ? 3 : 0), ar - 4, 0, Math.PI * 2); ctx.fill();
-  app.pixel('挥锄', ax, ay + (aPressed ? 3 : 0) + 1, { size: 22, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+  app.pixel('挥锄', ax, ay + (aPressed ? 3 : 0) + 1, { size: Math.round(22 * sc), color: '#FFF4DC', align: 'center', baseline: 'middle' });
   app.addHit('hill:attack', ax - ar, ay - ar + 4, ar * 2, ar * 2, null, {
     sound: 'none',
     onDown: () => {
@@ -710,12 +743,12 @@ export function drawHill(app, modal) {
     onUp: () => { if (run) run.player.attackHeld = false; },
   });
   // 闪避键（按下立即翻滚，冷却环显示剩余时间）
-  const dx = 292; const dy = 790; const dr = 38;
+  const dx = L.dodge.x; const dy = L.dodge.y; const dr = L.dodge.r;
   const dCd = p.dashCd > 0;
   ctx.fillStyle = dCd ? '#5a4a3a' : '#7a4a1a';
   ctx.beginPath(); ctx.arc(dx, dy + 4, dr, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = dCd ? '#8a7a66' : C.orange;
-  ctx.beginPath(); ctx.arc(dx, dy, dr - 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(dx, dy, dr - 3 * sc, 0, Math.PI * 2); ctx.fill();
   if (dCd) {
     const ratio = clamp01(p.dashCd / DASH_CD);
     ctx.strokeStyle = 'rgba(255,244,220,0.28)';
@@ -726,9 +759,9 @@ export function drawHill(app, modal) {
   } else {
     ctx.strokeStyle = 'rgba(255,233,168,0.65)';
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(dx, dy, dr + 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(dx, dy, dr + 2 * sc, 0, Math.PI * 2); ctx.stroke();
   }
-  app.pixel('闪避', dx, dy + 1, { size: 17, color: dCd ? '#3a3026' : '#3A2410', align: 'center', baseline: 'middle' });
+  app.pixel('闪避', dx, dy + 1, { size: Math.max(13, Math.round(17 * sc)), color: dCd ? '#3a3026' : '#3A2410', align: 'center', baseline: 'middle' });
   app.addHit('hill:dash', dx - dr - 4, dy - dr - 4, dr * 2 + 8, dr * 2 + 8, null, {
     sound: 'none',
     onDown: () => requestDash(app, modal),

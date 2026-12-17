@@ -6,7 +6,7 @@
 export const GAME = {
   title: '溪桥小农庄',
   subtitle: '慢生活农场物语',
-  version: '2.4.0',
+  version: '2.5.0',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
   maxPlots: 20,

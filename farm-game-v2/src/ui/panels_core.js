@@ -77,7 +77,7 @@ export function drawIntro(app, modal) {
     // 操作提示
     app.panel(16, y, 448, 84, { fill: '#eaf3e2', border: '#a9c29a', radius: 16, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
     app.text('怎么玩', 32, y + 20, { size: 12.5, weight: 800, color: '#3f6b4f', baseline: 'middle' });
-    app.text('左下摇杆/点地走路 · 右下 A 键互动：播种、浇水、收获', 32, y + 42, { size: 12, weight: 600, color: '#4a5a48', baseline: 'middle' });
+    app.text('左下摇杆/点地走路 · 点右下互动键：播种、浇水、收获', 32, y + 42, { size: 12, weight: 600, color: '#4a5a48', baseline: 'middle' });
     app.text('公告栏接订单 · 送货站接单骑车 · 回老屋睡觉进下一天', 32, y + 62, { size: 12, weight: 600, color: '#4a5a48', baseline: 'middle' });
 
     // 开始按钮
@@ -639,7 +639,8 @@ export function drawCodex(app, modal) {
 export function drawSettings(app, modal) {
   const s = app.state;
   if (!s) return;
-  app.sheet(modal, { title: '设置', sub: '声音、保护与存档' }, (bodyY) => {
+  const contentH = 12 + 3 * 84 + 3 * 126 + 106 + 200 + 66 + 20;
+  app.sheet(modal, { title: '设置', sub: '声音、操作与存档', scroll: { id: 'settingsScroll', contentH } }, (bodyY) => {
     let y = bodyY + 12;
     const row = (title, desc, btnLabel, activeStyle, onToggle) => {
       app.panel(14, y, 452, 74, { fill: C.cream, border: C.borderSoft, radius: 14, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
@@ -648,6 +649,23 @@ export function drawSettings(app, modal) {
       app.button({ x: 346, y: y + 18, w: 106, h: 38, label: btnLabel, style: activeStyle, size: 12.5, onClick: onToggle });
       y += 84;
     };
+    const choiceRow = (title, desc, choices, current, onPick) => {
+      app.panel(14, y, 452, 114, { fill: C.cream, border: C.borderSoft, radius: 14, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
+      app.text(title, 30, y + 24, { size: 15, weight: 800, color: C.ink, baseline: 'middle' });
+      app.paragraph(desc, 30, y + 34, 424, { size: 10.5, weight: 500, color: C.muted, lineHeight: 15, maxLines: 2 });
+      const gap = 8;
+      const bw = (424 - gap * (choices.length - 1)) / choices.length;
+      choices.forEach((ch, i) => {
+        const on = ch.value === current;
+        app.button({
+          x: 30 + i * (bw + gap), y: y + 72, w: bw, h: 34, label: ch.label,
+          style: on ? 'primary' : 'secondary', size: 13.5,
+          onClick: () => onPick(ch.value),
+        });
+      });
+      y += 126;
+    };
+
     row('音效', '点击、种植、收获、开奖的合成音效（无需下载）', s.settings.sfx !== false ? '已开启' : '已关闭', s.settings.sfx !== false ? 'green' : 'secondary', () => {
       s.settings.sfx = !(s.settings.sfx !== false);
       app.sfx.enabled = s.settings.sfx;
@@ -662,6 +680,37 @@ export function drawSettings(app, modal) {
       app.sfx.play('click');
       app.toastMsg(s.settings.bgm ? '背景音乐已开启' : '背景音乐已关闭', 'info');
     });
+
+    // v2.5 操作设置：摇杆方式 / 按键大小 / 左右镜像
+    choiceRow('摇杆方式', '跟随手指：在移动区任意位置按下都会出现摇杆（王者荣耀式），朝任意方向拖动；固定摇杆：老式角落摇杆。', [
+      { label: '跟随手指', value: 'dynamic' },
+      { label: '固定摇杆', value: 'fixed' },
+    ], s.settings.joyMode === 'fixed' ? 'fixed' : 'dynamic', (v) => {
+      s.settings.joyMode = v;
+      app.save();
+      app.sfx.play('click');
+      app.toastMsg(v === 'dynamic' ? '摇杆：跟随手指（移动区任意位置按下拖动）' : '摇杆：固定在角落', 'info');
+    });
+    choiceRow('按键大小', '同时调整摇杆与互动键的大小（村庄与后山实操都生效）。', [
+      { label: '小', value: 0.86 },
+      { label: '标准', value: 1 },
+      { label: '大', value: 1.16 },
+    ], Number(s.settings.controlScale) || 1, (v) => {
+      s.settings.controlScale = v;
+      app.save();
+      app.sfx.play('click');
+      app.toastMsg(v === 0.86 ? '按键大小：小' : v === 1.16 ? '按键大小：大' : '按键大小：标准', 'info');
+    });
+    choiceRow('按键位置', '镜像布局适合左撇子：互动键换到左边，摇杆换到右边（村庄与后山实操都生效）。', [
+      { label: '默认：左摇杆', value: false },
+      { label: '镜像：右摇杆', value: true },
+    ], s.settings.mirrorControls === true, (v) => {
+      s.settings.mirrorControls = v;
+      app.save();
+      app.sfx.play('click');
+      app.toastMsg(v ? '已切换为镜像布局：摇杆在右、互动键在左' : '已恢复默认布局：摇杆在左、互动键在右', 'info');
+    });
+
     row('押注保护', '开启后单注最多为余额的 50%；关闭后可以押得更大。', s.settings.safeMode !== false ? '保护中' : '已关闭', s.settings.safeMode !== false ? 'green' : 'secondary', () => {
       s.settings.safeMode = !(s.settings.safeMode !== false);
       app.save();
@@ -1274,7 +1323,7 @@ export function drawDelivery(app, modal) {
       });
       y += 128;
     });
-    app.text('接单后点上方「出发送货」，或到村口牌坊/车旁按 A 开车送货。', W / 2, y + 10, { size: 12.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
+    app.text('接单后点上方「出发送货」，或到村口牌坊/车旁点右下互动键开车送货。', W / 2, y + 10, { size: 12.5, weight: 500, color: C.muted, align: 'center', baseline: 'middle' });
   });
 }
 
@@ -1556,14 +1605,14 @@ function drawVehicleIcon(app, cx, cy, vid) {
 export function drawGuide(app, modal) {
   const s = app.state;
   const sections = [
-    { icon: 'crop_radish', title: '1. 怎么走路、怎么互动', body: '左下摇杆或 WASD / 方向键走路，也可以直接点地面、田块或建筑，角色会自动寻路过去。靠近目标时右下角大按钮会变成对应动作，点它或按 E / 空格互动。' },
+    { icon: 'crop_radish', title: '1. 怎么走路、怎么互动', body: '移动区任意位置按住拖动就能走路（王者荣耀式跟随摇杆；设置里可改固定摇杆 / 按键大小 / 左右镜像），也可以点地面、田块或建筑自动寻路。靠近目标时右下角大按钮（带「点」标记）会变成对应动作，点它即可互动。' },
     { icon: 'crop_rice', title: '2. 水田只能种水稻', body: '农田第二排那 3 块「水田」只能种水稻或云稻，其余旱地只能种普通作物。播种面板只列出当前地块能种的种子，不会白扣种子。' },
     { icon: 'crop_rice', title: '3. 稻鱼共生（水田 + 鱼塘）', body: '水田里种着水稻（生长或成熟都算）时，鱼塘的鱼每晚额外多长 1 天；收水田水稻还有 25% 概率额外得「稻花鱼」。鱼塘面板会显示「稻鱼共生：生效中」。' },
     { icon: 'crop_lettuce', title: '4. 轮作（换科属 +15% 金币）', body: '每块地会记住上茬科属（根茎/叶菜/禾谷/果菜/瓜类/浆果）。下一茬换不同科属，收获金币 +15%；空地会显示「上茬」，播种面板给可轮作的种子标绿色「轮作+15%」。' },
     { icon: 'crop_strawberry', title: '5. 节气（当令 +15% 金币）', body: '每 7 天换一个节气：春分 → 谷雨 → 小满循环，当令作物收获金币 +15%。顶栏显示当前节气，播种面板给当令种子标金色「当令+15%」，底部列有各节气宜种。' },
-    { icon: 'drop', title: '6. 浇水与过夜', body: '每块地每天可浇一次水，浇过水的作物当晚多长 1 天；雨天所有作物和鱼再 +1 天。没浇水也正常长 1 天。走到老屋门口按 A 选「收工睡觉」进入下一天。' },
-    { icon: 'seed', title: '7. 加工坊、订单与送货', body: '公告栏：每天 3 个订单 + 每日任务 + 签到。加工坊：面粉/鱼干/米糕/草莓酱，加工后更值钱。送货站接单装车后，点「出发送货」或到村口牌坊按 A，开车沿公路躲开障碍送到对应镇子。往南过木桥是村外野集，黑市在那儿。' },
-    { icon: 'fish_koi', title: '8. 钓鱼（抛竿→辨口→提竿→收线）', body: '在鱼塘木栈道按 A 打开鱼塘面板，选饵后点「去钓鱼」。按住蓄力、松手抛竿（近岸/中水/远水）；浮标小抖是假口别点，猛沉+水花才是真口，抓紧点「提竿」；再按住/松开绿带罩住鱼标直到进度满。' },
+    { icon: 'drop', title: '6. 浇水与过夜', body: '每块地每天可浇一次水，浇过水的作物当晚多长 1 天；雨天所有作物和鱼再 +1 天。没浇水也正常长 1 天。走到老屋门口点右下角互动键，选「收工睡觉」进入下一天。' },
+    { icon: 'seed', title: '7. 加工坊、订单与送货', body: '公告栏：每天 3 个订单 + 每日任务 + 签到。加工坊：面粉/鱼干/米糕/草莓酱，加工后更值钱。送货站接单装车后，点「出发送货」或到村口牌坊点右下互动键，开车沿公路躲开障碍送到对应镇子。往南过木桥是村外野集，黑市在那儿。' },
+    { icon: 'fish_koi', title: '8. 钓鱼（抛竿→辨口→提竿→收线）', body: '走到鱼塘木栈道，点右下角互动键打开鱼塘面板，点「去钓鱼」。按住蓄力、松手抛竿（近岸/中水/远水）；浮标小抖是假口别点，猛沉+水花才是真口，抓紧点「提竿」；再按住/松开绿带罩住鱼标直到进度满。' },
     { icon: 'coin', title: '9. 棋牌室与还贷', body: '棋牌室有「溪桥 21 点」「骰宝」「押庄闲」（仅游戏内金币，不涉真钱）。概率与赔率都写在牌桌上：21 点黑杰克 3:2，骰宝大小约 97% 回报率，押庄闲抽水 5%。' },
     { icon: 'crop_wheat', title: '10. 做大农场（长期经营）', body: '农田木牌看总览、一键浇水/收获/播种；村西农机店买自动喷灌、收割机、播种机、大棚，还能换小货车/冷链小卡多装货。Lv.8 开垦南坡新田 8 块（共 20 块）；攒庄园积分升到五星合作社。' },
   ];

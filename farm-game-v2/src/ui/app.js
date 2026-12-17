@@ -45,7 +45,7 @@ export class App extends Framework {
     this.screen = 'title';
     this.modals = [];
     this.cam = { x: 0, y: 0 };
-    this.joy = { active: false, id: null, dx: 0, dy: 0, kx: 0, ky: 0 };
+    this.joy = { active: false, id: null, dx: 0, dy: 0, kx: 0, ky: 0, ox: 84, oy: 762, maxR: 46 };
     this.keys = new Set();
     this.path = null;
     this.pendingInteract = null;
@@ -216,6 +216,57 @@ export class App extends Framework {
     return list;
   }
 
+  // ------------------------------ 操作布局（v2.5） ----------------------------
+  /** 读取设置里的摇杆方式 / 按键大小 / 左右镜像 */
+  controlCfg() {
+    const st = this.state?.settings || {};
+    const cs = Number(st.controlScale);
+    const scale = (cs === 0.86 || cs === 1 || cs === 1.16) ? cs : 1;
+    return {
+      scale,
+      mirror: st.mirrorControls === true,
+      joyMode: st.joyMode === 'fixed' ? 'fixed' : 'dynamic',
+    };
+  }
+
+  joyBase() {
+    const cfg = this.controlCfg();
+    return { x: cfg.mirror ? W - 84 : 84, y: 762, r: 48 * cfg.scale, maxR: 46 * cfg.scale, knob: 22 * cfg.scale };
+  }
+
+  interactButton() {
+    const cfg = this.controlCfg();
+    return { x: cfg.mirror ? 74 : 406, y: 758, r: 44 * cfg.scale };
+  }
+
+  /** 手指落点是否属于“移动区”：跟随模式下左下半区任意位置都算（镜像时换到右侧） */
+  inJoyZone(p) {
+    const cfg = this.controlCfg();
+    if (cfg.joyMode === 'dynamic') {
+      const side = cfg.mirror ? p.x > W - 280 : p.x < 280;
+      return side && p.y > 360;
+    }
+    const side = cfg.mirror ? p.x > W - 210 : p.x < 210;
+    return side && p.y > 600;
+  }
+
+  startJoy(p, pointerId) {
+    const cfg = this.controlCfg();
+    const base = this.joyBase();
+    const j = this.joy;
+    j.active = true; j.id = pointerId;
+    j.dx = 0; j.dy = 0; j.kx = 0; j.ky = 0;
+    j.maxR = base.maxR;
+    if (cfg.joyMode === 'dynamic') {
+      // 王者荣耀式：摇杆盘直接出现在手指按下的地方（贴边时夹回屏幕内）
+      const r = base.r;
+      j.ox = Math.max(r + 6, Math.min(W - r - 6, p.x));
+      j.oy = Math.max(r + 6, Math.min(H - r - 12, p.y));
+    } else {
+      j.ox = base.x; j.oy = base.y;
+    }
+  }
+
   handleWorldDown(p, e) {
     const topM = this.topModal();
     if (this.screen === 'game' && this.state && topM && topM.type === 'hill') {
@@ -223,17 +274,9 @@ export class App extends Framework {
     }
     if (this.screen !== 'game' || !this.state || topM) return false;
     if (this.pickHit(p.x, p.y)) return false;
-    if (p.x < 200 && p.y > 610) {
-      this.joy.active = true;
-      this.joy.id = e.pointerId;
-      this.joy.dx = 0; this.joy.dy = 0; this.joy.kx = 0; this.joy.ky = 0;
-      this.path = null;
-      this.pendingInteract = null;
-      return true;
-    }
     const wx = p.x + this.cam.x;
     const wy = p.y + this.cam.y;
-    // 点中田地/POI → 走过去并交互
+    // 点中田地/POI → 走过去并交互（优先于摇杆，避免点气泡/田块时误触移动区）
     const s = this.state;
     let target = null;
     let bestD = 1e9;
@@ -254,6 +297,12 @@ export class App extends Framework {
       this.walkTo(target.stand.x, target.stand.y, target.interact);
       return true;
     }
+    if (this.inJoyZone(p)) {
+      this.startJoy(p, e.pointerId);
+      this.path = null;
+      this.pendingInteract = null;
+      return true;
+    }
     this.walkTo(wx, wy, null);
     return true;
   }
@@ -262,12 +311,13 @@ export class App extends Framework {
     const topM = this.topModal();
     if (topM && topM.type === 'hill') { HillUI.onPointerMove(this, topM, p, e); return; }
     if (!this.joy.active || e.pointerId !== this.joy.id) return;
-    const cx = 84;
-    const cy = 762;
+    const base = this.joyBase();
+    const cx = Number.isFinite(this.joy.ox) ? this.joy.ox : base.x;
+    const cy = Number.isFinite(this.joy.oy) ? this.joy.oy : base.y;
     let dx = p.x - cx;
     let dy = p.y - cy;
     const len = Math.hypot(dx, dy);
-    const maxR = 44;
+    const maxR = this.joy.maxR || base.maxR;
     if (len > maxR) { dx = (dx / len) * maxR; dy = (dy / len) * maxR; }
     this.joy.kx = dx; this.joy.ky = dy;
     this.joy.dx = dx / maxR;
@@ -902,69 +952,79 @@ export class App extends Framework {
     this.ctx.lineTo(sx, y + 38);
     this.ctx.closePath();
     this.ctx.fill();
-    // A 键提示
+    // 点击提示（手机端没有 A 键，统一用「点」表示可以点它）
     this.ctx.fillStyle = C.green;
     this.ctx.beginPath();
     this.ctx.arc(x + 17, y + 15, 10, 0, Math.PI * 2);
     this.ctx.fill();
-    this.pixel('A', x + 17, y + 16, { size: 13, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+    this.pixel('点', x + 17, y + 16, { size: 11, color: '#FFF4DC', align: 'center', baseline: 'middle' });
     this.pixel(label, x + 31, y + 16, { size: 17, color: C.ink, baseline: 'middle' });
   }
 
   drawControls() {
     const ctx = this.ctx;
-    // 摇杆
-    const cx = 84;
-    const cy = 762;
+    const cfg = this.controlCfg();
+    const sc = cfg.scale;
+    const base = this.joyBase();
+    // 摇杆：跟随模式按住时底盘出现在手指处；固定模式留在角落；镜像时换到右侧
+    const active = this.joy.active;
+    const cx = active && Number.isFinite(this.joy.ox) ? this.joy.ox : base.x;
+    const cy = active && Number.isFinite(this.joy.oy) ? this.joy.oy : base.y;
+    const R = base.r;
     ctx.fillStyle = 'rgba(43,35,24,0.28)';
-    ctx.beginPath(); ctx.arc(cx, cy, 48, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,244,220,0.35)';
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = active ? 'rgba(255,233,168,0.62)' : 'rgba(255,244,220,0.35)';
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, 46, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, R - 2, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(255,244,220,0.12)';
-    ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, 34 * sc, 0, Math.PI * 2); ctx.fill();
     // 方向小点
     for (const [dx, dy] of [[0, -16], [0, 16], [-16, 0], [16, 0]]) {
       ctx.fillStyle = 'rgba(255,244,220,0.35)';
       ctx.beginPath();
-      ctx.arc(cx + dx * 1.5, cy + dy * 1.5, 2.5, 0, Math.PI * 2);
+      ctx.arc(cx + dx * 1.5 * sc, cy + dy * 1.5 * sc, 2.5 * sc, 0, Math.PI * 2);
       ctx.fill();
     }
-    const kx = cx + (this.joy.active ? this.joy.kx : 0);
-    const ky = cy + (this.joy.active ? this.joy.ky : 0);
+    const kx = cx + (active ? this.joy.kx : 0);
+    const ky = cy + (active ? this.joy.ky : 0);
+    const knob = base.knob;
     ctx.fillStyle = '#3a2a1a';
-    ctx.beginPath(); ctx.arc(kx, ky + 4, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(kx, ky + 4, knob, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = C.border;
-    ctx.beginPath(); ctx.arc(kx, ky, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = this.joy.active ? '#F2D9A4' : C.paper;
-    ctx.beginPath(); ctx.arc(kx, ky, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(kx, ky, knob, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = active ? '#F2D9A4' : C.paper;
+    ctx.beginPath(); ctx.arc(kx, ky, Math.max(4, knob - 5 * sc), 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.beginPath(); ctx.arc(kx - 5, ky - 6, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(kx - 5 * sc, ky - 6 * sc, Math.max(2.5, 5 * sc), 0, Math.PI * 2); ctx.fill();
 
-    // A 交互键
-    const ax = 406;
-    const ay = 758;
+    // 互动键（小徽标改为「点」，手机端不再出现键盘字母）
+    const ab = this.interactButton();
+    const ax = ab.x;
+    const ay = ab.y;
+    const r = ab.r;
     const label = this.focus ? this.focus.label : '交互';
-    const active = !!this.focus;
+    const on = !!this.focus;
     const pressed = this.activeHit && this.activeHit.id === 'btn:A';
     const off = pressed ? 2 : 0;
-    const r = 44;
-    ctx.fillStyle = active ? '#1F3A16' : '#3a3226';
+    ctx.fillStyle = on ? '#1F3A16' : '#3a3226';
     ctx.beginPath(); ctx.arc(ax, ay + off + 5, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#182c11';
     ctx.beginPath(); ctx.arc(ax, ay + off, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = active ? C.green : '#8b7a66';
-    ctx.beginPath(); ctx.arc(ax, ay + off, r - 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = on ? C.green : '#8b7a66';
+    ctx.beginPath(); ctx.arc(ax, ay + off, r - 4 * sc, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.beginPath(); ctx.ellipse(ax, ay + off - 20, 24, 10, 0, 0, Math.PI * 2); ctx.fill();
-    const fs = label.length >= 3 ? 20 : 24;
-    this.pixel(label, ax, ay + off + 1, { size: fs, color: active ? '#FFF4DC' : 'rgba(255,244,220,0.75)', align: 'center', baseline: 'middle' });
-    // A 小徽标
+    ctx.beginPath(); ctx.ellipse(ax, ay + off - 20 * sc, 24 * sc, 10 * sc, 0, 0, Math.PI * 2); ctx.fill();
+    let fs = Math.round((label.length >= 3 ? 20 : 24) * sc);
+    while (fs > 11 && this.measurePixel(label, fs) > r * 1.52) fs -= 1;
+    this.pixel(label, ax, ay + off + 1, { size: fs, color: on ? '#FFF4DC' : 'rgba(255,244,220,0.75)', align: 'center', baseline: 'middle' });
+    // 小「点」徽标：表示可以点它互动
+    const bbx = ax + (cfg.mirror ? -30 : 30) * sc;
+    const bby = ay - 30 * sc + off;
     ctx.fillStyle = '#3A2A1E';
-    ctx.beginPath(); ctx.arc(ax + 30, ay - 30 + off, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(bbx, bby, 13 * sc, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = C.orange;
-    ctx.beginPath(); ctx.arc(ax + 30, ay - 30 + off, 10.5, 0, Math.PI * 2); ctx.fill();
-    this.pixel('A', ax + 30, ay - 29 + off, { size: 14, color: '#3A2A10', align: 'center', baseline: 'middle' });
+    ctx.beginPath(); ctx.arc(bbx, bby, 10.5 * sc, 0, Math.PI * 2); ctx.fill();
+    this.pixel('点', bbx, bby + 1, { size: Math.max(9, Math.round(12 * sc)), color: '#3A2A10', align: 'center', baseline: 'middle' });
     this.addHit('btn:A', ax - r, ay - r, r * 2, r * 2, () => this.interact(), { id: 'btn:A' });
   }
 

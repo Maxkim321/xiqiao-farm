@@ -540,7 +540,7 @@ export function drawGunfight(app, modal) {
     app.fillRoundRect(20, 716, 280, 104, 16, 'rgba(24,25,32,0.55)');
     app.pixel('点露头的敌人开枪', 36, 742, { size: 15, color: '#FFF4DC', baseline: 'middle' });
     app.text('敌人头顶红圈 + 瞄准线 = 要开枪了，立刻点「躲避」', 36, 766, { size: 10.5, weight: 500, color: 'rgba(255,244,220,0.78)', baseline: 'middle' });
-    app.text('键盘：1/2/3 开枪 · 空格/Shift 躲避', 36, 788, { size: 10.5, weight: 500, color: 'rgba(255,244,220,0.6)', baseline: 'middle' });
+    app.text('电脑：1/2/3 开枪 · 空格/Shift 躲避', 36, 788, { size: 10.5, weight: 500, color: 'rgba(255,244,220,0.6)', baseline: 'middle' });
     // 躲避按钮
     const dx = 406; const dy = 770; const r = 46;
     const onCd = run.duckCd > 0;

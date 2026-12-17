@@ -7,10 +7,10 @@
 > **原生 Canvas 2D + 原生 ES Modules，零依赖、零构建、零外部美术/音频资源**（像素画、UI、音效、BGM 全部由代码生成）。
 > 目标平台是微信小游戏（当前为浏览器可玩原型，尚未接 `wx.*` 适配层）。
 
-![version](https://img.shields.io/badge/version-2.4.0-2f6b4f)
+![version](https://img.shields.io/badge/version-2.5.0-2f6b4f)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![dependencies](https://img.shields.io/badge/dependencies-0-success)
-![tests](https://img.shields.io/badge/tests-351%20assertions%20passed-2f6b4f)
+![tests](https://img.shields.io/badge/tests-353%20assertions%20passed-2f6b4f)
 ![tech](https://img.shields.io/badge/JavaScript-ES%20Modules%20%2B%20Canvas%202D-f7df1e?logo=javascript&logoColor=black)
 ![deploy](https://github.com/Maxkim321/xiqiao-farm/actions/workflows/deploy.yml/badge.svg)
 ![ci](https://github.com/Maxkim321/xiqiao-farm/actions/workflows/ci.yml/badge.svg)
@@ -45,11 +45,11 @@
 
 「溪桥小农庄」是一个从「种田 + 还贷」出发、逐步长出来的休闲经营小游戏。爷爷留下 6 块田、一口鱼塘和一张 **3000 金币的创业贷**（第 7/14/21 天分三期还 500/1000/1500）；还清之后不是结束，而是**长期经营的开始**：开垦南坡新田、买农机、换货车、冲五星庄园评级。
 
-它同时也是一个**个人独立完成、从调研 → 设计 → 实现 → 数值验证 → 试玩反馈迭代**的完整项目：仓库里保留了最初的设计调研文档、迭代至今的代码（v1 原型 → v2.4）和一套包含 351 项断言、不依赖浏览器的核心逻辑测试 + 数值模拟器。
+它同时也是一个**个人独立完成、从调研 → 设计 → 实现 → 数值验证 → 试玩反馈迭代**的完整项目：仓库里保留了最初的设计调研文档、迭代至今的代码（v1 原型 → v2.5）和一套包含 353 项断言、不依赖浏览器的核心逻辑测试 + 数值模拟器。
 
 **为了面试/展示，这个项目最值得聊的几点：**
 
-- **不借助任何游戏引擎**，用原生 Canvas 2D 手写了 2.5D 可操控世界：44×48 瓦片地图（过木桥可出村到河对岸野集）、8×8 分块预渲染、按落脚点 Y 排序、碰撞网格、A* 点地寻路、摇杆 + 点地 + A 键三套输入。
+- **不借助任何游戏引擎**，用原生 Canvas 2D 手写了 2.5D 可操控世界：44×48 瓦片地图（过木桥可出村到河对岸野集）、8×8 分块预渲染、按落脚点 Y 排序、碰撞网格、A* 点地寻路、摇杆 + 点地寻路 + 互动键三套输入。
 - **伪 3D 公路驾驶小游戏**（Super Scaler 思路）：自己推导投影、弯道、路旁景物、障碍碰撞、到站卸货与结算。
 - **有深度的钓鱼与种田系统**：抛竿蓄力/水深/饵料 → 假口与真口 → 提竿窗口 → 绿带收线；稻鱼共生、轮作、节气、加工、送货、村誉。
 - **概率透明、可验证的棋牌室**（仅内部体验）：21 点、骰宝、押庄闲全部按主流规则与公开概率实现，测试里用 4–6 万局模拟校验 RTP。
@@ -58,6 +58,7 @@
 - **后山双模式**：可以「亲自上山」——摇杆走位、按住挥锄、朝摇杆方向翻滚闪避（无敌帧 + 残影）连打 3 只（通关金币/经验 +10%）；也可以「快速远征」自动回合，几秒出结果。
 - **黑市军火与村口枪战（v2.3）**：黑市卖三把枪和三档子弹；讨债人上门时可以「拔枪硬刚」进入黄昏掩体射击小游戏——点露头的敌人开枪、在敌人抬手红圈/瞄准线时点「躲避」、打空弹匣自动换弹；赢了欠款减半 + 宽限 2 天，输了被抢 10% 金币。
 - **能真正出村的地图（v2.4）**：世界扩到 44×48 格，出村口牌坊过木桥就是河对岸的「村外野集」（木牌、河鲜摊、乌篷船、黑市摊位）；来客留在村里，黑市搬到村外，河水不可涉水、只能走木桥。
+- **手机操作与钓鱼入口修复（v2.5）**：修复鱼塘交互点缺失导致钓鱼无法触发的问题（木栈道出现「点 鱼塘」）；去掉所有「按 A」提示，气泡与右下互动键统一用可点的「点」标记；移动改为王者荣耀式**跟随手指摇杆**（移动区任意位置按下出现摇杆、360° 拖动走位），设置里可选 跟随手指 / 固定摇杆、按键大小（小/标准/大）、左右镜像布局，村庄与后山实操通用。
 - **工程结构清晰**：核心逻辑（`src/core/`）纯函数、无 DOM 依赖，可直接用 Node 跑测试；`data.js` 数据驱动；`core/` 按职责拆成 `actions / cards / npcs / hill / loot / ledger / state / rng`，相互不循环依赖；UI 是自研的 Canvas 弹窗/命中区/滚动框架。
 
 ---
@@ -83,7 +84,7 @@
 <tr>
   <td align="center"><img src="docs/screenshots/10-blackjack.png" width="100%" /><br/><sub><b>溪桥 21 点</b>：A=1/11、黑杰克 3:2、S17、发牌/翻牌动画</sub></td>
   <td align="center"><img src="docs/screenshots/12-baccarat.png" width="100%" /><br/><sub><b>押庄闲</b>：标准百家乐第三张牌规则，庄赢抽水 5%</sub></td>
-  <td align="center"><img src="docs/screenshots/15-world-shop.png" width="100%" /><br/><sub><b>村道实景</b>：农机店、送货站与停着的三轮车，靠近出现 A 键气泡</sub></td>
+  <td align="center"><img src="docs/screenshots/15-world-shop.png" width="100%" /><br/><sub><b>村道实景</b>：农机店、送货站与停着的三轮车，靠近出现带「点」标记的交互气泡</sub></td>
 </tr>
 </table>
 
@@ -135,6 +136,18 @@
   <td align="center"><img src="docs/screenshots/29-outskirts-market.png" width="100%" /><br/><sub><b>村外野集</b>：过木桥往南，河鲜摊、乌篷船与灰帽商人的黑市摊位</sub></td>
   <td align="center"><img src="docs/screenshots/30-bridge-exit.png" width="100%" /><br/><sub><b>真正能出村</b>：出村口牌坊过木桥 → 野集；河水不可涉水</sub></td>
   <td align="center"><img src="docs/screenshots/31-hill-dodge.png" width="100%" /><br/><sub><b>后山手感重做</b>：闪避沿摇杆方向翻滚，带残影、无敌帧与冷却环</sub></td>
+</tr>
+</table>
+
+<br/>
+
+**v2.5 新增：鱼塘钓鱼入口 / 手机化互动提示 / 跟随手指摇杆与操作设置**
+
+<table>
+<tr>
+  <td align="center"><img src="docs/screenshots/32-pond-fishing.png" width="100%" /><br/><sub><b>鱼塘交互点修复</b>：木栈道靠近出现「点 鱼塘」，点右下互动键即可进鱼塘 / 去钓鱼</sub></td>
+  <td align="center"><img src="docs/screenshots/33-settings-controls.png" width="100%" /><br/><sub><b>操作设置</b>：摇杆方式（跟随手指 / 固定摇杆）、按键大小、左右镜像布局</sub></td>
+  <td align="center"><img src="docs/screenshots/34-joystick-follow.png" width="100%" /><br/><sub><b>王者荣耀式动态摇杆</b>：在移动区按哪就从哪出现，朝任意方向拖动走位</sub></td>
 </tr>
 </table>
 
@@ -242,12 +255,12 @@
 
 | 操作 | 桌面端 | 手机 / 触屏 |
 |---|---|---|
-| 走路 | WASD / 方向键，或点击地面自动寻路 | 左下虚拟摇杆，或点地面/田块/建筑自动走过去 |
-| 互动 | E / 空格 / Enter（或点击带气泡的目标） | 右下绿色大按钮（随焦点变为 播种/浇水/收获/查看/出车…） |
+| 走路 | WASD / 方向键，或点击地面自动寻路 | 移动区任意位置按住拖动（跟随手指摇杆，可 360° 拖动；设置可切固定摇杆 / 大小 / 镜像），或点地面 / 田块 / 建筑自动走过去 |
+| 互动 | E / 空格 / Enter，或点击气泡 / 右下绿色互动键 | 点气泡或右下绿色互动键（带「点」标记，随焦点变为 播种/浇水/收获/查看/出车…） |
 | 驾驶转向 | A / D 或 ← / → | 按住底部「◀ 左」「右 ▶」 |
-| 后山实操 | WASD 移动 · 按住 J / 空格 挥锄 · K / Shift 翻滚闪避 | 左下摇杆移动 · 按住「挥锄」连挥 · 「闪避」朝摇杆方向翻滚 |
+| 后山实操 | WASD 移动 · 按住 J / 空格 挥锄 · K / Shift 翻滚闪避 | 左半屏任意位置按住拖动（跟随手指摇杆）· 按住「挥锄」连挥 · 「闪避」朝摇杆方向翻滚 |
 | 村口枪战 | 1 / 2 / 3 开枪 · 空格 / Shift 躲避 | 点露头敌人开枪 · 右下「躲避」按钮 |
-| 来客 / 建筑互动 | E / 空格 / Enter，或直接点击 | 右下 A 键，或点击 NPC / 建筑气泡自动走过去 |
+| 来客 / 建筑互动 | E / 空格 / Enter，或直接点击 | 点 NPC / 建筑气泡或右下互动键自动走过去 |
 | 菜单 / 关闭 | 右上 ⚙ 设置；面板右上 × 关闭 | 同左 |
 
 逻辑分辨率 480×854（竖屏），画布以 2x 渲染（960×1708）并按窗口等比缩放，`image-rendering: pixelated` 保持像素锐利。
@@ -259,12 +272,12 @@
 环境要求：任意现代浏览器（Chrome / Edge / Safari / Firefox）；运行测试需要 Node.js 18+；字体子集化脚本需要 Python 3 + `fonttools` + `brotli`（可选，仅在修改文案后重新生成字体时需要）。
 
 ```bash
-# 1. 启动 v2.4 原型（无构建、无依赖安装）
+# 1. 启动 v2.5 原型（无构建、无依赖安装）
 cd farm-game-v2
 python -m http.server 5174
 # 浏览器打开 http://127.0.0.1:5174/
 
-# 2. 核心逻辑测试（351 项断言，固定随机种子，结果完全可复现）
+# 2. 核心逻辑测试（353 项断言，固定随机种子，结果完全可复现）
 node scripts/smoke_v2.mjs
 
 # 3. 数值模拟：300 局「只种田不押注」的 21 天承包挑战
@@ -279,7 +292,7 @@ python scripts/subset_fonts.py
 - 手机体验：桌面浏览器打开后把窗口调窄，或打开 DevTools 手机模式（建议 390×844）。
 - 早期 v1 原型在 `farm-game/`，仍可独立运行（`cd farm-game && python -m http.server 5173`）。
 
-**字体源文件**：仓库已包含子集化后的 `public/fonts/*.woff2`（约 49KB + 287KB）。若需重新子集化，请自行下载源字体放到 `farm-game-v2/fonts_src/`（该目录不入库）：
+**字体源文件**：仓库已包含子集化后的 `public/fonts/*.woff2`（约 49KB + 290KB）。若需重新子集化，请自行下载源字体放到 `farm-game-v2/fonts_src/`（该目录不入库）：
 
 - Fusion Pixel 12px proportional zh_hans（OFL 1.1）→ `fonts_src/fusion12/fusion-pixel-12px-proportional-zh_hans.ttf.woff2`
 - LXGW WenKai Regular（OFL 1.1）→ `fonts_src/LXGWWenKai-Regular.ttf`
@@ -363,7 +376,7 @@ python scripts/subset_fonts.py
 
 **5）字体与视觉**
 
-- 标题/按钮/数字用 Fusion Pixel 12px，正文用 LXGW WenKai；`scripts/subset_fonts.py` 扫描 `src/**/*.js` 与 `index.html` 中出现的全部字符（当前 1383 个），用 `fonttools` 子集化为 woff2。
+- 标题/按钮/数字用 Fusion Pixel 12px，正文用 LXGW WenKai；`scripts/subset_fonts.py` 扫描 `src/**/*.js` 与 `index.html` 中出现的全部字符（当前 1392 个），用 `fonttools` 子集化为 woff2。
 - 色板、手绘纸片木框面板（3px 深棕描边 + 4px 硬阴影）、按钮、胶囊标签、血条/进度条都收敛在 `framework.js` 的 token 里，改风格只动一处。
 - 所有像素精灵（作物、鱼、道具、宠物、敌人、加工品图标）在 `sprites.js` 用 ASCII 字符画 + 调色表定义；牌面花色用贝塞尔路径画。
 
@@ -372,8 +385,9 @@ python scripts/subset_fonts.py
 ## 工程化与可延展性
 
 - **数据驱动**：`src/core/data.js` 一处维护 8 种作物、8 种鱼、4 件农机、3 辆车、4 个食谱、3 种棋牌规则、6 档庄园评级、15 级等级表、4 位来客排期、行商货单、黑市贷款/收购/尖货、后山战斗参数、贷款产品、天气、每日任务……改数值或加内容通常只改这一个文件。
-- **纯逻辑核心可测试**：`src/core/*` 不引用 `window`/`document`/`canvas`，测试直接 `import` 后在 Node 里跑；`smoke_v2.mjs` 用固定种子接管 `Math.random`，351 项断言每次运行完全一致（约 1 秒内跑完）。
+- **纯逻辑核心可测试**：`src/core/*` 不引用 `window`/`document`/`canvas`，测试直接 `import` 后在 Node 里跑；`smoke_v2.mjs` 用固定种子接管 `Math.random`，353 项断言每次运行完全一致（约 1 秒内跑完）。
 - **数值模拟器**：`scripts/sim.mjs` 用「认真种田但不碰棋牌室」的 bot 跑 300 局 21 天承包挑战，作为改数值后的回归依据。
+- **操作布局集中管理（v2.5）**：`App.controlCfg() / joyBase() / interactButton() / inJoyZone()` 统一读取 `state.settings` 的 `joyMode / controlScale / mirrorControls`，村庄与后山共用同一套配置；摇杆 / 按钮的绘制与命中区由同一组几何参数生成，改大小或镜像不会漏改命中范围。
 - **存档迁移**：`migrateState` 只增不删地补齐新字段（v2.0 单包裹 carry → 数组、旧送货单补目的地、牌桌状态、tools/vehicles/estate、BGM 设置、v2.2 的 merchant/blackmarket/blackloan/daily.wheelSpins、v2.3 的 guns/gunfight 统计等），老存档刷新后直接继续玩。
 - **模块边界**：新增玩法 = 在 `data.js` 加配置 + 在独立 core 模块加纯函数动作 + 在新 UI 模块加 `draw/update` + 在 `app.js` 的 `drawModal/update` 注册一个 case；`drive.js`、`hill.js`、`gunfight.js`、`npcs.js + npc_panels.js` 都是按这个方式新增的，彼此不侵入原有大文件。
 
@@ -408,13 +422,14 @@ python scripts/subset_fonts.py
 | **v2.1** | `farm-game-v2/` | 长期经营（6→20 块地、农机店、车辆、庄园评级 Lv.15）、伪 3D 公路送货小游戏、棋牌室重做（标准 21 点/骰宝/押庄闲 + 动画特效）、一键农活、程序化 BGM、农事手册 |
 | **v2.2** | `farm-game-v2/` | 村庄来客（行商老赵、流动棋牌车 + 鱼群转盘）、黑市（高价收购 / 尖货 / 黑市借贷）与讨债人逾期闹事、后山双模式（亲自上山实操 + 快速远征自动）、`ledger/loot/npcs/hill` 核心分层、Toast 自动折行 |
 | **v2.3** | `farm-game-v2/` | 黑市军火（猎枪/左轮/半自动步枪 + 子弹）、讨债人「拔枪硬刚」→ 村口枪战掩体射击小游戏（抬手预警/躲避/换弹/子弹消耗；赢：欠款减半 + 宽限 2 天；输：−10% 金币）、`core/gunfight.js + ui/gunfight.js` |
-| **v2.4（当前）** | `farm-game-v2/` | 世界南扩 44×48：出村口过木桥真正出村到「村外野集」，黑市/摊位/文案迁到村外，河水不可涉水；后山实操手感重做（朝摇杆方向翻滚/无方向自动远离敌人、无敌帧 + 残影 + 冷却环 +「闪开！」、按下即触发 + 输入缓冲 + 按住连挥 + 辅助瞄准、前摇/击退调校） |
+| **v2.4** | `farm-game-v2/` | 世界南扩 44×48：出村口过木桥真正出村到「村外野集」，黑市/摊位/文案迁到村外，河水不可涉水；后山实操手感重做（朝摇杆方向翻滚/无方向自动远离敌人、无敌帧 + 残影 + 冷却环 +「闪开！」、按下即触发 + 输入缓冲 + 按住连挥 + 辅助瞄准、前摇/击退调校） |
+| **v2.5（当前）** | `farm-game-v2/` | 修复鱼塘交互点缺失（钓鱼可正常触发，木栈道「点 鱼塘」）；去掉手机端「按 A」提示，统一「点」气泡 / 互动键；王者荣耀式跟随手指动态摇杆（移动区任意位置按下 360° 拖动）+ 设置：跟随手指 / 固定摇杆、按键大小（小 / 标准 / 大）、左右镜像布局（村庄 + 后山实操通用） |
 
 文档：
 
 - [docs/悠闲农场小游戏_调研与设计文档.md](docs/悠闲农场小游戏_调研与设计文档.md)：可行性、微信小游戏发布流程与合规、UI/数值/玩法、盈利方式、外部押注游戏研究、v1 实施记录。
-- [docs/v2重设计方案.md](docs/v2重设计方案.md)：v1 诊断、TapTap 2.5D 操控游戏调研、2.5D 方案对比、钓鱼与棋牌重设计、字体/UI 规格、v2.0 / v2.1 / v2.2 / v2.3 / v2.4 实施记录。
-- [farm-game-v2/README.md](farm-game-v2/README.md)：v2.4 的详细玩法、调参入口与开发笔记。
+- [docs/v2重设计方案.md](docs/v2重设计方案.md)：v1 诊断、TapTap 2.5D 操控游戏调研、2.5D 方案对比、钓鱼与棋牌重设计、字体/UI 规格、v2.0 / v2.1 / v2.2 / v2.3 / v2.4 / v2.5 实施记录。
+- [farm-game-v2/README.md](farm-game-v2/README.md)：v2.5 的详细玩法、调参入口与开发笔记。
 - [docs/screenshots/](docs/screenshots/)：README 所用的全部实测截图。
 
 ---
@@ -439,7 +454,7 @@ python scripts/subset_fonts.py
 │  ├─ v2重设计方案.md
 │  └─ screenshots/               README 展示截图（600×1068）
 ├─ farm-game/                    v0.9 初版原型（保留作迭代对照）
-└─ farm-game-v2/                 v2.4 主项目
+└─ farm-game-v2/                 v2.5 主项目
    ├─ index.html / style.css
    ├─ package.json               serve / test / sim / fonts 脚本
    ├─ public/fonts/              子集化 woff2 + OFL 许可
@@ -448,7 +463,7 @@ python scripts/subset_fonts.py
    │  ├─ core/                   data.js · state.js · actions.js · cards.js · npcs.js · hill.js · gunfight.js · loot.js · ledger.js · rng.js
    │  └─ ui/                     app.js · world.js · drive.js · hill.js · gunfight.js · npc_panels.js · framework.js · sprites.js · audio.js · panels_core.js · panels_play.js
    └─ scripts/
-      ├─ smoke_v2.mjs            351 项核心逻辑断言
+      ├─ smoke_v2.mjs            353 项核心逻辑断言
       ├─ sim.mjs                 300 局 21 天挑战模拟
       └─ subset_fonts.py         扫描源码字符并子集化字体
 ```
@@ -469,6 +484,7 @@ python scripts/subset_fonts.py
 | NPC 排期 / 落脚点 / 行商货单 | `data.js` → `NPC_DEFS`、`MERCHANT_STOCK`；排期函数在 `core/npcs.js`；坐标在 `ui/world.js` → `NPC_SPOTS` |
 | 黑市借贷 / 逾期惩罚 / 收购价 | `data.js` → `BLACK_MARKET`；逻辑在 `core/npcs.js` 的 `blackBorrow/blackRepay/processBlackLoanNight` |
 | 后山实操手感 / 敌人节奏 | `data.js` → `HILL_COMBAT`、`ENEMIES`；`ui/hill.js` 顶部常量 `PLAYER_SPEED/DASH_SPEED/DASH_TIME/DASH_CD/ATTACK_CD/ATTACK_REACH` 与 `updateHill/tryAttack/tryDash`；结算在 `core/hill.js` |
+| 手机操作布局（摇杆 / 按键） | `state.settings` 的 `joyMode/controlScale/mirrorControls`；`ui/app.js` 的 `controlCfg/joyBase/interactButton/inJoyZone/startJoy` 与 `ui/hill.js` 的 `hillLayout`；设置 UI 在 `panels_core.js → drawSettings` |
 | 黑市军火 / 枪战数值与手感 | `data.js` → `GUNS`、`GUNFIGHT`（伤害/弹匣/换弹/敌人血量/抬手时间/赢输奖惩）；动作在 `npcs.js` 的 `buyGun/buyAmmo/selectGun` 与 `core/gunfight.js`；玩法在 `ui/gunfight.js` |
 
 ---
@@ -481,6 +497,7 @@ python scripts/subset_fonts.py
 - 人物/车辆是程序化像素图形 + 轻微起伏，没有逐帧行走/换向动画。
 - 音效与 BGM 为 WebAudio 实时合成，未提供独立音频文件；不同设备音色会略有差异。
 - 村庄来客目前共 4 位（行商 / 流动棋牌车 / 灰帽商人 / 讨债人），没有好感度或剧情对话；后山实操为单块空地 3 连战，没有多张地图或装备系统（v2.4 已重做闪避/按键响应/前摇节奏）；枪战为固定村口场景的掩体射击，没有多场景或换弹动作动画。
+- 操作设置提供摇杆方式、三档按键大小与左右镜像，暂不支持自由拖拽摆放按钮坐标。
 - 暂无云存档、排行榜、社交/好友系统与内购。
 - 数值由脚本模拟 + 浏览器走查验证，尚未经过大规模真人试玩调优。
 
