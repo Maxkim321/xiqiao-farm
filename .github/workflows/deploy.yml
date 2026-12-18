@@ -32,6 +32,17 @@ jobs:
       - name: Core logic tests (CI gate)
         run: node scripts/smoke_v2.mjs
 
+      - name: Build hot-update bundle (APK)
+        run: |
+          VERSION=$(grep -o "version: '[^']*'" src/core/data.js | head -1 | sed "s/version: '//;s/'//")
+          echo "hot-update version: $VERSION"
+          rm -f bundle-*.zip version.json
+          zip -r "bundle-$VERSION.zip" index.html style.css src public -x '*/.*'
+          SHA=$(sha256sum "bundle-$VERSION.zip" | cut -d' ' -f1)
+          printf '{"version":"%s","bundleUrl":"https://maxkim321.github.io/xiqiao-farm/bundle-%s.zip","sha256":"%s"}\n' "$VERSION" "$VERSION" "$SHA" > version.json
+          cat version.json
+          ls -lh "bundle-$VERSION.zip" version.json
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
