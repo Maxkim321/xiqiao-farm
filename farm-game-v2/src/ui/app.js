@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // 溪桥小农庄 v2 · 应用主体：标题、可操控村庄、HUD、摇杆/交互、弹窗栈
 // ---------------------------------------------------------------------------
-import { Framework, W, H, C, FONT_PIXEL } from './framework.js';
+import { Framework, W, H, C, FONT_PIXEL, UI_THEME } from './framework.js';
 import { Sfx } from './audio.js';
 import { drawSprite, FISH_VISUAL, fishOverride } from './sprites.js';
 import {
@@ -936,65 +936,91 @@ export class App extends Framework {
     this.roundButton({ x: 436, y: 36, r: 19, label: '⚙', size: 20, onClick: () => this.openModal({ type: 'settings' }) });
 
     // 第二行信息条
-    this.fillRoundRect(8, 70, 464, 28, 14, 'rgba(43,35,24,0.66)');
+    this.fillRoundRect(8, 70, 464, 28, 10, UI_THEME.borderDark);
+    this.fillRoundRect(10.5, 72.5, 459, 23, 8, 'rgba(255,246,229,0.92)');
     let leftTxt = '';
-    let leftColor = '#FFF4DC';
+    let leftColor = UI_THEME.ink;
     if (s.mode === 'challenge' && !s.flags.challengeWon) {
       const next = getNextUnpaidInstallment(s);
       if (next) {
         const left = next.dueDay - s.day;
-        if (left <= 0) { leftTxt = `今天还款日 · 应还 ${next.amount} 金币`; leftColor = '#ffb3a8'; }
-        else { leftTxt = `第${next.dueDay}天还款 ${next.amount} 金币 · 还有 ${left} 天`; leftColor = '#F2B441'; }
+        if (left <= 0) { leftTxt = `今天还款日 · 应还 ${next.amount} 金币`; leftColor = UI_THEME.danger; }
+        else { leftTxt = `第${next.dueDay}天还款 ${next.amount} 金币 · 还有 ${left} 天`; leftColor = UI_THEME.accentDark; }
       } else leftTxt = '承包期结束 · 农场属于你';
     } else if (s.mode === 'challenge') {
       leftTxt = `农场已属于你 · 庄园：${estateInfo(s).tier.name}`;
-      leftColor = '#cfe3b8';
+      leftColor = UI_THEME.primaryDark;
     } else {
       const en = estateInfo(s);
       leftTxt = `${en.tier.name} · 庄园 ${en.pts} 分${en.next ? `（距下一级 ${en.next.pts - en.pts}）` : ''}`;
-      leftColor = '#cfe3b8';
+      leftColor = UI_THEME.primaryDark;
     }
     this.pixel(leftTxt, 20, 85, { size: 14, color: leftColor, baseline: 'middle' });
     const w = getWeather(s);
-    this.text(`${w.name}：${w.short}`, 460, 85, { size: 14, weight: 600, color: 'rgba(255,244,220,0.9)', align: 'right', baseline: 'middle' });
+    this.text(`${w.name}：${w.short}`, 460, 85, { size: 14, weight: 600, color: UI_THEME.muted, align: 'right', baseline: 'middle' });
 
-    // 快捷按钮（右上方）
-    const qx = 240;
-    const qy = 148;
+    // 快捷入口（右上方）：木牌底板 + 程序化像素图标 + 短文字 + 角标
+    const qx = 216;
+    const qy = 106;
     const quick = [
-      { id: 'barn', label: '仓库', fn: () => this.openModal({ type: 'barn' }) },
-      { id: 'orders', label: '订单', fn: () => this.openModal({ type: 'orders' }) },
-      { id: 'codex', label: '图鉴', fn: () => this.openModal({ type: 'codex' }) },
-      { id: 'guide', label: '手册', fn: () => this.openModal({ type: 'guide' }) },
+      { id: 'barn', label: '仓库', icon: 'barn', fn: () => this.openModal({ type: 'barn' }) },
+      { id: 'orders', label: '订单', icon: 'scroll', badge: (s.orders || []).length || null, fn: () => this.openModal({ type: 'orders' }) },
+      { id: 'codex', label: '图鉴', icon: 'book', fn: () => this.openModal({ type: 'codex' }) },
+      { id: 'guide', label: '手册', icon: 'guide', fn: () => this.openModal({ type: 'guide' }) },
     ];
     quick.forEach((q, i) => {
-      const bx = qx + i * 59;
+      const bx = qx + i * 64;
       const pressed = this.activeHit && this.activeHit.id === 'quick:' + q.id;
-      this.fillRoundRect(bx, qy + 3, 54, 34, 10, '#3a2a1a');
-      this.fillRoundRect(bx, qy, 54, 34, 10, C.border);
-      this.fillRoundRect(bx + 2.5, qy + 2.5, 49, 29, 8, pressed ? C.paperDark : C.paper);
-      this.pixel(q.label, bx + 27, qy + 19, { size: 15, color: C.ink, align: 'center', baseline: 'middle' });
-      this.addHit('quick:' + q.id, bx, qy, 54, 38, q.fn);
+      const by = qy + (pressed ? 2 : 0);
+      this.fillRoundRect(bx, by + 3, 58, 52, 10, UI_THEME.borderDark);
+      this.fillRoundRect(bx + 2.5, by + 2.5, 53, 47, 8, pressed ? UI_THEME.paperDark : UI_THEME.paper);
+      this.drawQuickIcon(q.icon, bx + 29, by + 20);
+      this.pixel(q.label, bx + 29, by + 42, { size: 14, color: UI_THEME.ink, align: 'center', baseline: 'middle' });
+      if (q.badge) {
+        this.ctx.fillStyle = UI_THEME.accent;
+        this.ctx.beginPath(); this.ctx.arc(bx + 52, by + 4, 10, 0, Math.PI * 2); this.ctx.fill();
+        this.pixel(String(q.badge), bx + 52, by + 5, { size: 12, color: '#FFF6E5', align: 'center', baseline: 'middle' });
+      }
+      this.addHit('quick:' + q.id, bx, qy, 58, 56, q.fn);
     });
 
-    // 提示气泡（在快捷按钮左侧区域）
+    // 提示（纸条 toast 风格，不常驻压画面：左上角小纸条）
     if (!this.toasts.length) {
       const hint = A.tutorialHint(s);
-      // 自动缩字号，保证长提示不会溢出气泡/压到快捷按钮
-      let hs = 14;
+      let hs = 13;
       let hw = this.measure(hint, hs, 500);
-      if (hw > 198) { hs = 12.5; hw = this.measure(hint, hs, 500); }
-      if (hw > 198) { hs = 11; hw = this.measure(hint, hs, 500); }
-      // 仍放不下就截断加省略号（兜底，防止长提示压到快捷按钮）
+      if (hw > 176) { hs = 11.5; hw = this.measure(hint, hs, 500); }
       let shown = hint;
-      while (hw > 198 && shown.length > 4) {
+      while (hw > 176 && shown.length > 4) {
         shown = shown.slice(0, -1);
         hw = this.measure(shown + '…', hs, 500);
       }
       if (shown !== hint) shown += '…';
-      const tw = Math.min(218, hw + 24);
-      this.fillRoundRect(10, 148, tw, 30, 12, 'rgba(43,35,24,0.6)');
-      this.text(shown, 22, 164, { size: hs, weight: 500, color: '#FFF4DC', baseline: 'middle' });
+      const tw = Math.min(196, hw + 26);
+      this.fillRoundRect(10, 109, tw, 30, 8, UI_THEME.borderDark);
+      this.fillRoundRect(12.5, 111.5, tw - 5, 25, 6, UI_THEME.paper);
+      this.fillRoundRect(16, 115, 4, 18, 2, UI_THEME.primary);
+      this.text(shown, 26, 125, { size: hs, weight: 500, color: UI_THEME.ink, baseline: 'middle' });
+    }
+  }
+
+  /** 快捷入口程序化像素图标（零素材）：仓库箱/订单卷轴/图鉴书/手册 */
+  drawQuickIcon(kind, cx, cy) {
+    const ctx = this.ctx;
+    const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(cx + x, cy + y, w, h); };
+    if (kind === 'barn') {
+      px(-11, -4, 22, 14, '#A9714B'); px(-11, -4, 22, 3, '#7A4C33');
+      px(-2, -4, 4, 14, '#7A4C33'); px(-11, 2, 22, 2, '#8A5A3C');
+      px(-13, -9, 26, 5, UI_THEME.primary);
+    } else if (kind === 'scroll') {
+      px(-8, -11, 16, 22, '#FFF6E5'); px(-8, -11, 16, 3, UI_THEME.harvest);
+      px(-5, -4, 10, 2, UI_THEME.muted); px(-5, 0, 10, 2, UI_THEME.muted); px(-5, 4, 6, 2, UI_THEME.accent);
+    } else if (kind === 'book') {
+      px(-11, -10, 22, 20, UI_THEME.primaryDark); px(-9, -8, 18, 16, '#FFF6E5');
+      px(-1, -8, 2, 16, UI_THEME.bamboo); px(-7, -4, 4, 4, UI_THEME.harvest); px(3, -4, 4, 4, UI_THEME.accent);
+    } else {
+      px(-9, -11, 18, 22, UI_THEME.accentDark); px(-7, -9, 14, 18, '#FFF6E5');
+      px(-4, -5, 8, 2, UI_THEME.muted); px(-4, -1, 8, 2, UI_THEME.muted); px(-4, 3, 5, 2, UI_THEME.primary);
     }
   }
 
@@ -1073,17 +1099,18 @@ export class App extends Framework {
     const on = !!this.focus;
     const pressed = this.activeHit && this.activeHit.id === 'btn:A';
     const off = pressed ? 2 : 0;
-    ctx.fillStyle = on ? '#1F3A16' : '#3a3226';
+    const harvestLike = on && /收获|收网|领取|出售/.test(label);
+    ctx.fillStyle = harvestLike ? '#8A6420' : on ? UI_THEME.primaryLip : '#3a3226';
     ctx.beginPath(); ctx.arc(ax, ay + off + 5, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#182c11';
     ctx.beginPath(); ctx.arc(ax, ay + off, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = on ? C.green : '#8b7a66';
+    ctx.fillStyle = harvestLike ? UI_THEME.harvest : on ? UI_THEME.primary : '#B8A88F';
     ctx.beginPath(); ctx.arc(ax, ay + off, r - 4 * sc, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
     ctx.beginPath(); ctx.ellipse(ax, ay + off - 20 * sc, 24 * sc, 10 * sc, 0, 0, Math.PI * 2); ctx.fill();
     let fs = Math.round((label.length >= 3 ? 20 : 24) * sc);
     while (fs > 11 && this.measurePixel(label, fs) > r * 1.52) fs -= 1;
-    this.pixel(label, ax, ay + off + 1, { size: fs, color: on ? '#FFF4DC' : 'rgba(255,244,220,0.75)', align: 'center', baseline: 'middle' });
+    this.pixel(label, ax, ay + off + 1, { size: fs, color: harvestLike ? UI_THEME.ink : on ? '#FFF6E5' : 'rgba(73,56,43,0.65)', align: 'center', baseline: 'middle' });
     // 小「点」徽标：表示可以点它互动
     const bbx = ax + (cfg.mirror ? -30 : 30) * sc;
     const bby = ay - 30 * sc + off;

@@ -3,6 +3,8 @@
 // 逻辑宽固定 480，逻辑高按屏幕比例自适应（854~1120），内部按 2x 渲染。
 // ---------------------------------------------------------------------------
 import { drawSprite } from './sprites.js';
+import { UI_THEME, UI_BUTTON_STYLES, UI_SHADOW } from './theme.js';
+export { UI_THEME } from './theme.js';
 
 export const W = 480;
 export const BASE_H = 854;
@@ -26,27 +28,27 @@ export const FONT = FONT_BODY;
 
 // 暖色田园 · 治愈像素风 tokens
 export const C = {
-  ink: '#3A2A1E',
+  ink: UI_THEME.ink,
   inkSoft: '#5B4330',
-  muted: '#8a735c',
-  cream: '#F8E8C6',
-  paper: '#FFF4DC',
+  muted: UI_THEME.muted,
+  cream: UI_THEME.bg,
+  paper: UI_THEME.paper,
   paperDark: '#F0DDB8',
   creamDark: '#EAD7B2',
-  border: '#5A3A22',
-  borderSoft: '#b99668',
-  orange: '#F2B441',
+  border: UI_THEME.borderDark,
+  borderSoft: UI_THEME.border,
+  orange: UI_THEME.accent,
   orangeDark: '#b9782a',
   orangeLip: '#8f5a1e',
-  green: '#3F6B2E',
-  greenDark: '#2B4D1F',
-  greenLip: '#1F3A16',
-  leaf: '#7fae6a',
+  green: UI_THEME.primary,
+  greenDark: UI_THEME.primaryDark,
+  greenLip: UI_THEME.primaryLip,
+  leaf: UI_THEME.bamboo,
   leafDark: '#5f8c4e',
   red: '#B84A32',
   redDark: '#8f3524',
   redLip: '#6e271b',
-  gold: '#F2B441',
+  gold: UI_THEME.harvest,
   goldDark: '#c98f24',
   blue: '#4f8fa0',
   blueDark: '#3a6c7a',
@@ -336,7 +338,8 @@ export class Framework {
       ctx.fill();
     }
     this.fillRoundRect(x, y, w, h, radius, border);
-    this.fillRoundRect(x + line, y + line, w - line * 2, h - line * 2, Math.max(2, radius - line), fill);
+    this.fillRoundRect(x + line, y + line, w - line * 2, h - line * 2, Math.max(2, radius - line), UI_THEME.bg);
+    this.fillRoundRect(x + line + 2, y + line + 2, w - (line + 2) * 2, h - (line + 2) * 2, Math.max(2, radius - line - 2), fill);
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     this.roundRectPath(x + line + 2, y + line, w - (line + 2) * 2, 2, 1);
     ctx.fill();
@@ -425,6 +428,17 @@ export class Framework {
     if (text) this.text(text, tx, y + h / 2 + 1, { size, weight, color, align: 'center', baseline: 'middle', font });
   }
 
+  /** 标签/角标：统一尺寸边框字体，tone: primary|accent|harvest|muted|danger */
+  tag(x, y, text, opts = {}) {
+    const tones = { primary: UI_THEME.primary, accent: UI_THEME.accent, harvest: UI_THEME.harvest, muted: UI_THEME.muted, danger: UI_THEME.danger };
+    const fill = tones[opts.tone] || UI_THEME.bamboo;
+    const w = opts.w || this.measurePixel(text, 13) + 18;
+    this.fillRoundRect(x, y, w, 22, 6, UI_THEME.borderDark);
+    this.fillRoundRect(x + 2, y + 2, w - 4, 18, 4, fill);
+    this.pixel(text, x + w / 2, y + 12, { size: 13, color: opts.tone === 'harvest' ? UI_THEME.ink : '#FFF6E5', align: 'center', baseline: 'middle' });
+    return w;
+  }
+
   progressBar(x, y, w, h, ratio, opts = {}) {
     const { bg = 'rgba(58,42,30,0.18)', fill = C.leaf, radius = h / 2, border = null } = opts;
     this.fillRoundRect(x, y, w, h, radius, bg);
@@ -449,22 +463,12 @@ export class Framework {
     const {
       x, y, w, h, label = '', sub = null, icon = null, iconScale = 1.5,
       style = 'primary', size = 20, weight = 800, onClick, disabled = false,
-      radius = Math.min(10, h / 2), sound = undefined, id = null, badge = null,
+      radius = Math.min(10, h / 2), sound = undefined, id = null, badge = null, highlight = false,
       align = 'center', font = FONT_PIXEL, onDown = null, onUp = null, noHit = false, pressed = false,
     } = opts;
     const btnId = id || `btn:${label}:${Math.round(x)},${Math.round(y)},${Math.round(w)}`;
     const isPressed = pressed || (this.activeHit && this.activeHit.id === btnId && !disabled);
-    const theme = {
-      primary: { fill: C.green, lip: C.greenLip, border: '#182c11', text: '#FFF6E0' },
-      green: { fill: C.green, lip: C.greenLip, border: '#182c11', text: '#FFF6E0' },
-      accent: { fill: C.orange, lip: C.orangeLip, border: '#6b4212', text: '#3A2410' },
-      secondary: { fill: C.paper, lip: '#c9ab7c', border: C.border, text: C.ink },
-      light: { fill: '#fff1d4', lip: '#d6bd91', border: C.border, text: C.ink },
-      ghost: { fill: 'rgba(255,244,220,0.0)', lip: null, text: C.ink, border: null },
-      textDanger: { fill: 'rgba(184,74,50,0.10)', lip: null, text: C.red, border: null },
-      danger: { fill: C.red, lip: C.redLip, border: '#4f1a11', text: '#FFF4DC' },
-      disabled: { fill: C.disabled, lip: C.disabledDark, border: '#8f7f68', text: C.disabledText },
-    }[disabled ? 'disabled' : style] || {};
+    const theme = UI_BUTTON_STYLES[disabled ? 'disabled' : style] || UI_BUTTON_STYLES.primary;
     const off = isPressed ? 2 : 0;
     const drawY = y + off;
     if (theme.lip) {
@@ -491,6 +495,7 @@ export class Framework {
         size: 13, weight: 500, color: disabled ? C.disabledText : theme.text, align: 'center', baseline: 'middle', font: FONT_BODY, alpha: 0.85,
       });
     }
+    if (highlight && !disabled) this.strokeRoundRect(x - 2, drawY - 2, w + 4, h + 4, radius + 2, UI_THEME.harvest, 3);
     if (badge) {
       const bw = Math.max(22, this.measure(String(badge), 13, 700, FONT_PIXEL) + 12);
       this.fillRoundRect(x + w - bw + 4, drawY - 6, bw, 22, 11, C.red);
@@ -672,15 +677,17 @@ export class Framework {
       const y = ty - (1 - fadeIn) * 8;
       ctx.save();
       ctx.globalAlpha = a;
-      const bg = t.kind === 'error' ? '#8f3129' : t.kind === 'success' ? '#2f5a2a' : t.kind === 'gold' ? '#7a5a1e' : 'rgba(58,42,30,0.9)';
-      this.fillRoundRect(x, y + 3, w, it.h, 12, 'rgba(0,0,0,0.25)');
-      this.fillRoundRect(x, y, w, it.h, 12, bg);
+      const bg = t.kind === 'error' ? '#F3D9CF' : t.kind === 'success' ? '#E2EDD6' : t.kind === 'gold' ? '#F7E7C3' : UI_THEME.paper;
+      this.fillRoundRect(x, y + 3, w, it.h, 12, UI_SHADOW.color);
+      this.fillRoundRect(x, y, w, it.h, 12, UI_THEME.borderDark);
+      this.fillRoundRect(x + 2.5, y + 2.5, w - 5, it.h - 5, 10, bg);
+      this.fillRoundRect(x + 8, y + 6, 4, it.h - 12, 2, t.kind === 'error' ? UI_THEME.danger : t.kind === 'gold' ? UI_THEME.harvest : UI_THEME.primary);
       if (it.lines.length === 1) {
-        this.text(it.lines[0], W / 2, y + it.h / 2 + 1, { size: it.size, weight: 600, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+        this.text(it.lines[0], W / 2, y + it.h / 2 + 1, { size: it.size, weight: 600, color: UI_THEME.ink, align: 'center', baseline: 'middle' });
       } else {
         const startY = y + (it.h - (it.lines.length - 1) * 21) / 2 + 1;
         it.lines.forEach((ln, i) => {
-          this.text(ln, W / 2, startY + i * 21, { size: it.size, weight: 600, color: '#FFF4DC', align: 'center', baseline: 'middle' });
+          this.text(ln, W / 2, startY + i * 21, { size: it.size, weight: 600, color: UI_THEME.ink, align: 'center', baseline: 'middle' });
         });
       }
       ctx.restore();
