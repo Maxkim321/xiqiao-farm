@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
 chars = set()
-for f in glob.glob('src/**/*.js', recursive=True) + ['index.html']:
+for f in glob.glob('src/**/*.js', recursive=True) + glob.glob('ui-demo/**/*.js', recursive=True) + glob.glob('ui-kit/**/*.js', recursive=True) + ['index.html', 'ui-demo/index.html', 'ui-kit/showcase.html']:
     try:
         chars |= set(open(f, encoding='utf-8').read())
     except Exception:

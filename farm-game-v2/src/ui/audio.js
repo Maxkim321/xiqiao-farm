@@ -1,7 +1,18 @@
 // ---------------------------------------------------------------------------
-// 极简 WebAudio 合成音效 + 程序化 BGM（无外部资源，纯代码生成）
-// BGM 采用「提前 0.2s 调度」方式，音色为三角波/正弦波拨弦 + 柔和和弦垫
+// WebAudio 合成音效 + 背景音乐
+// BGM 优先播放真实音频（public/audio/bgm-*.mp3）；文件缺失/解码失败时
+// 自动回退到 WebAudio 程序化合成（提前 0.22s lookahead 调度，三角波/正弦波拨弦 + 和弦垫）
 // ---------------------------------------------------------------------------
+
+// 真实 BGM 文件（可用 ACE-Step 1.5 生成，或替换为任意授权的循环曲目）
+const BGM_FILES = {
+  title: './public/audio/bgm-title.mp3',
+  village: './public/audio/bgm-village.mp3',
+  casino: './public/audio/bgm-casino.mp3',
+  drive: './public/audio/bgm-drive.mp3',
+};
+const BGM_VOLUMES = [0.25, 0.45, 0.65];
+const BGM_VOL_DEFAULT = 0.45;
 
 const NOTE_BASE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
 function midi(name) {
@@ -98,8 +109,12 @@ export class Sfx {
     this.ctx = null;
     this.enabled = true;
     this.bgmEnabled = true;
+    this.bgmVolume = BGM_VOL_DEFAULT;
     this.track = null;          // 期望播放的曲目
-    this._playing = null;       // { name, step, nextTime, gain, timer }
+    this._playing = null;       // 程序化回退：{ name, step, nextTime, gain, timer }
+    this._audio = null;         // 真实音频：{ name, el, timer }
+    this._missing = new Set();  // 加载失败的真实曲目（本会话内不再重试）
+    this._pendingGesture = false;
     this._master = null;
     this._suspended = false;    // 切后台暂停中
   }
@@ -183,16 +198,43 @@ export class Sfx {
   }
 
   // ------------------------------ BGM 控制 -----------------------------------
+  /** 首次用户手势解锁音频（浏览器自动播放策略）：点击任意位置都会调用 */
+  unlock() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (ctx.state === 'running' && this.track && this.bgmEnabled && !this._real && !this._playing && !this._loading) {
+      this._startBgm(this.track);
+    }
+  }
+
   setBgmEnabled(on) {
     this.bgmEnabled = on !== false;
     if (!this.bgmEnabled) this._stopBgm();
+    else if (this.track && !this._real && !this._playing && !this._loading) this._startBgm(this.track);
+  }
+
+  setBgmVolume(v) {
+    const n = Number(v);
+    this.bgmVolume = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : BGM_VOL_DEFAULT;
+    try {
+      if (this._real && this.ctx) {
+        const g = this._real.gain.gain;
+        g.cancelScheduledValues(this.ctx.currentTime);
+        g.linearRampToValueAtTime(this.bgmVolume, this.ctx.currentTime + 0.15);
+      }
+      if (this._playing && this.ctx && this._playing.gain) {
+        const g = this._playing.gain.gain;
+        g.cancelScheduledValues(this.ctx.currentTime);
+        g.linearRampToValueAtTime(this.bgmVolume, this.ctx.currentTime + 0.15);
+      }
+    } catch { /* ignore */ }
   }
 
   setTrack(name) {
     if (this._suspended) { this.track = name; return; }
     if (name === this.track) {
       // 首次点击后 AudioContext 才 running：这里补启动
-      if (this.bgmEnabled && !this._playing && name) this._startBgm(name);
+      if (this.bgmEnabled && name && !this._real && !this._playing && !this._loading) this._startBgm(name);
       return;
     }
     this.track = name;
@@ -201,21 +243,104 @@ export class Sfx {
   }
 
   _stopBgm() {
+    // 停止程序化合成
     const p = this._playing;
-    if (!p) return;
-    this._playing = null;
-    try {
-      if (this.ctx && p.gain) {
-        const now = this.ctx.currentTime;
-        p.gain.gain.cancelScheduledValues(now);
-        p.gain.gain.setValueAtTime(p.gain.gain.value || 0.0001, now);
-        p.gain.gain.linearRampToValueAtTime(0.0001, now + 0.12);
-      }
-      clearInterval(p.timer);
-    } catch { /* ignore */ }
+    if (p) {
+      this._playing = null;
+      try {
+        if (this.ctx && p.gain) {
+          const now = this.ctx.currentTime;
+          p.gain.gain.cancelScheduledValues(now);
+          p.gain.gain.setValueAtTime(p.gain.gain.value || 0.0001, now);
+          p.gain.gain.linearRampToValueAtTime(0.0001, now + 0.12);
+        }
+        clearInterval(p.timer);
+      } catch { /* ignore */ }
+    }
+    // 停止真实音频
+    const r = this._real;
+    if (r) {
+      this._real = null;
+      try {
+        const now = this.ctx ? this.ctx.currentTime : 0;
+        if (r.gain) {
+          r.gain.gain.cancelScheduledValues(now);
+          r.gain.gain.setValueAtTime(r.gain.gain.value || 0.0001, now);
+          r.gain.gain.linearRampToValueAtTime(0.0001, now + 0.2);
+        }
+        if (r.src) r.src.stop(now + 0.25);
+      } catch { /* ignore */ }
+    }
+    // 取消还在加载中的真实音频
+    this._bgmToken = (this._bgmToken || 0) + 1;
+    this._loading = null;
+    if (this._loadTimer) { clearTimeout(this._loadTimer); this._loadTimer = null; }
   }
 
   _startBgm(name) {
+    if (this._real || this._playing || this._loading) return;
+    if (this._tryReal(name)) return;
+    this._startSynth(name);
+  }
+
+  /** 尝试用 WebAudio 解码并循环播放真实 BGM；返回 true 表示已进入加载（或已开始） */
+  _tryReal(name) {
+    const url = BGM_FILES[name];
+    if (!url || this._missing.has(name)) return false;
+    if (typeof fetch !== 'function' || typeof window === 'undefined') return false;
+    const ctx = this.ensure();
+    if (!ctx) return false;
+    const token = (this._bgmToken || 0) + 1;
+    this._bgmToken = token;
+    this._loading = { name, token };
+    const finish = (fn) => {
+      if (this._loadTimer) { clearTimeout(this._loadTimer); this._loadTimer = null; }
+      if (this._bgmToken !== token) return;
+      this._loading = null;
+      fn();
+    };
+    const fail = () => finish(() => {
+      this._missing.add(name);
+      if (this.track === name && this.bgmEnabled) this._startSynth(name);
+    });
+    // 加载超时（慢网/文件缺失）→ 先回退合成，不卡静音
+    this._loadTimer = setTimeout(fail, 3500);
+    fetch(url).then((r) => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.arrayBuffer();
+    }).then((buf) => {
+      const p = new Promise((resolve, reject) => {
+        ctx.decodeAudioData(buf, resolve, reject);
+      });
+      return p;
+    }).then((decoded) => {
+      finish(() => {
+        // 解码期间用户可能切了曲目或关了 BGM
+        if (!this.bgmEnabled || this.track !== name) return;
+        this._startBuffer(name, decoded);
+      });
+    }).catch(fail);
+    return true;
+  }
+
+  _startBuffer(name, buffer) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    try {
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(this.bgmVolume, ctx.currentTime + 0.6);
+      gain.connect(ctx.destination);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.connect(gain);
+      src.start();
+      this._real = { name, src, gain };
+    } catch { /* ignore */ }
+  }
+
+  _startSynth(name) {
     const ctx = this.ensure();
     if (!ctx || ctx.state !== 'running') return;
     const def = TRACKS[name];
@@ -223,11 +348,31 @@ export class Sfx {
     if (this._playing) return;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.4);
+    gain.gain.linearRampToValueAtTime(this.bgmVolume, ctx.currentTime + 0.4);
     gain.connect(ctx.destination);
     const p = { name, step: 0, nextTime: ctx.currentTime + 0.12, gain, timer: null };
     this._playing = p;
     p.timer = setInterval(() => this._schedule(), 55);
+  }
+
+  /** 把逐行书写的 melody 事件表归一化为「绝对步 → 音符名」（每个小节 8 步） */
+  _melodyMap(def) {
+    if (def._melodyMap) return def._melodyMap;
+    const bars = def.chords.length;
+    const total = bars * 8;
+    const map = new Array(total).fill(null);
+    let bar = 0;
+    let prevSlot = -1;
+    for (const ev of def.melody) {
+      if (!ev || !ev[0]) continue;
+      const slot = ev[1] || 0;
+      if (slot <= prevSlot) bar += 1;
+      prevSlot = slot;
+      const abs = (bar * 8 + slot) % total;
+      if (abs >= 0 && abs < total) map[abs] = ev[0];
+    }
+    def._melodyMap = map;
+    return map;
   }
 
   _schedule() {
@@ -239,6 +384,7 @@ export class Sfx {
     const stepDur = 60 / def.bpm / 2; // 八分音符
     const bars = def.chords.length;
     const totalSteps = bars * 8;
+    const melodyMap = this._melodyMap(def);
     let guard = 0;
     while (p.nextTime < ctx.currentTime + 0.22 && guard++ < 16) {
       const s = p.step % totalSteps;
@@ -275,20 +421,15 @@ export class Sfx {
         if (slot === 0) this._note(mtof(bassNote), t, stepDur * 2.4, def.bassWave, def.bassVol, p.gain, 0.02, 0.2);
         else if (slot === 4) this._note(mtof(bassNote + 7), t, stepDur * 2.0, def.bassWave, def.bassVol * 0.7, p.gain, 0.02, 0.2);
       }
-      // 旋律：查当前步
-      // melody 是「事件表」：遍历整首找落在当前 s 的音符（小节号 * 8 + slot）
-      for (let b = 0; b < def.melody.length; b++) {
-        const ev = def.melody[b];
-        if (!ev || !ev[0]) continue;
-        const abs = (b * 8 + (ev[1] || 0)) % totalSteps;
-        if (abs === s) {
-          const f = mtof(midi(ev[0]));
-          const staccato = p.name === 'casino' || p.name === 'drive';
-          this._note(f, ts, staccato ? stepDur * 0.55 : stepDur * 0.85, def.wave, def.melVol, p.gain, 0.012, staccato ? 0.12 : 0.25);
-          if (p.name === 'title' || p.name === 'village') {
-            // 轻轻叠一层高八度泛音，像八音盒
-            this._note(f * 2, ts + 0.005, stepDur * 0.5, 'sine', def.melVol * 0.28, p.gain, 0.01, 0.2);
-          }
+      // 旋律：查当前步（归一化后每个步最多一个音）
+      const mel = melodyMap[s];
+      if (mel) {
+        const f = mtof(midi(mel));
+        const staccato = p.name === 'casino' || p.name === 'drive';
+        this._note(f, ts, staccato ? stepDur * 0.55 : stepDur * 0.85, def.wave, def.melVol, p.gain, 0.012, staccato ? 0.12 : 0.25);
+        if (p.name === 'title' || p.name === 'village') {
+          // 轻轻叠一层高八度泛音，像八音盒
+          this._note(f * 2, ts + 0.005, stepDur * 0.5, 'sine', def.melVol * 0.28, p.gain, 0.01, 0.2);
         }
       }
       p.step += 1;

@@ -1,8 +1,8 @@
-# 溪桥小农庄 v2.7 · 2.5D 可操控村庄（可玩原型）
+# 溪桥小农庄 v2.9 · 2.5D 可操控村庄（可玩原型）
 
 > 🎮 **在线试玩（GitHub Pages）**：https://maxkim321.github.io/xiqiao-farm/
 
-> v2 线的最新原型：**可走路/开车的 3/4 斜俯视溪桥村（v2.4 过木桥可真正出村到「村外野集」）+ 稻鱼共生/轮作/节气 + 长期经营（6→20 块地、农机店、车辆、庄园评级）+ 伪 3D 公路送货 + 村庄来客/村外野集黑市/讨债人/黑市军火与村口枪战 + 后山双模式 + 2.5D 岸钓（v2.6 不限次数 / 多段假口）+ 河边地笼与黑市电鱼（v2.6；v2.7 电鱼重做为亲手操作的「下河电鱼」小游戏）+ 游戏公告（v2.6）+ 三款棋牌 + 程序化 BGM + 手机操作设置（跟手摇杆 / 按键大小 / 镜像布局）**。
+> v2 线的最新原型：**可走路/开车的 3/4 斜俯视溪桥村（v2.4 过木桥可真正出村到「村外野集」）+ 稻鱼共生/轮作/节气 + 长期经营（6→20 块地、农机店、车辆、庄园评级）+ 伪 3D 公路送货 + 村庄来客/村外野集黑市/讨债人/黑市军火与村口枪战 + 后山双模式 + 2.5D 岸钓（v2.6 不限次数 / 多段假口）+ 河边地笼与黑市电鱼（v2.6；v2.7 电鱼重做为亲手操作的「下河电鱼」小游戏）+ 游戏公告（v2.6）+ 三款棋牌 + 真实 BGM（ACE-Step 本地生成 4 首循环曲；缺失回退程序化合成）+ 溪桥乐坊音色试听台 + 内容平台（v2.8）+ 手机操作设置（跟手摇杆 / 按键大小 / 镜像布局）**。
 > 纯原生 Canvas 2D + 原生 ES Modules，**零依赖、零构建**，浏览器直接玩。
 > ⚠️ 押注玩法仅使用游戏内金币、不涉及真实货币、不可提现；**仅内部试玩**，上架前必须按 `../docs/v2重设计方案.md` 与 `../docs/悠闲农场小游戏_调研与设计文档.md` 做合规改造。
 > 项目总览与展示截图见仓库根目录 [README](../README.md)。
@@ -25,12 +25,37 @@ python -m http.server 5174
 ### 测试与数值模拟
 
 ```bash
-node scripts/smoke_v2.mjs   # v2.7 核心逻辑测试（392 项断言，固定种子，完全可复现）
-node scripts/sim.mjs        # 自动玩 300 局“只种田不押注”的 21 天承包挑战
+node scripts/smoke_v2.mjs     # v2.9 核心逻辑测试（394 项断言，固定种子，完全可复现）
+node scripts/test_content.mjs # v2.8 内容平台测试（61 项断言：schema / 热应用 / 降级 / 发布适配器 / 参考后端）
+node ui-kit/test.mjs          # ui-kit 像素组件库测试（3421 项断言）
+node scripts/sim.mjs          # 自动玩 300 局“只种田不押注”的 21 天承包挑战
 ```
 
+### 像素 UI 皮肤（v2.10）
+
+- 正式版默认使用 `ui-kit` 像素风皮肤：`src/ui/framework.js` 在 `UI_MODE==='pixel'` 时把 `panel / button / pill / progressBar / roundButton / sheet / dialog / Toast` 路由到 `ui-kit` 组件（旧 `C` 色板键保留兼容并映射到像素主题）。
+- 主界面 HUD / 标题页 / 焦点气泡 / 摇杆互动键在 `src/ui/hud_pixel.js`，与 `ui-demo/` 同一套语言；`?ui=classic` 回退旧皮肤对比。
+- 验收钩子：`index.html?debug=scene&scene=<面板>`（`farm / orders / barn / shop / settings / codex / seed / pond / bank / nets / delivery / workshop / house / guide / changelog / dayEnd / casino / fishing / merchant / blackmarket / hill / electro / drive ...`）直接打开任意面板且不写存档。
+- 换肤 / 调色：`ui-kit/src/tokens.js` 或后台内嵌的 UI 组件库页面。
+
+### 内容管理后台（v2.8）
+
+```bash
+node scripts/content_server.mjs --port 8787
+# 后台 http://127.0.0.1:8787/admin/admin.html
+# 游戏 http://127.0.0.1:8787/  （启动时读取 config/content.json，失败/超时自动回退内置默认）
+```
+
+- 后台分组：**运营**（仪表盘 / 玩家数据）、**内容**（内容概览 / 游戏公告 / 置顶公告 / 提示文案 / 开场故事）、**日常玩法**（每日任务 / 签到奖励）、**高级配置**（天气 / 节气 / 村誉 / 行商货单 / 基础配置 / 原始 JSON）、**预览与资源**（UI 组件库 / 场景 Demo）。
+- 玩家数据：游戏端匿名埋点（`src/core/telemetry.js`）→ `POST /api/telemetry` → 后台「仪表盘」看 KPI / 7 天活跃 / 玩法漏斗 / 模式分布 / 最近事件，「玩家数据」看设备列表与单人详情；静态托管时自动降级不上报。
+- 后台可维护：游戏公告 `changelog`、公告栏置顶公告 `notice`、提示 `tips`、开场故事 `story`、每日任务 `dailyTasks`、签到奖励 `signInRewards`、天气 `weathers`、节气 `solarTerms`、村誉 `villageRep`、行商货单 `merchantStock`、基础配置 `game`。
+- 编辑后实时校验（与游戏共用 `src/core/content.js → validateContent`）、自动存本地草稿（独立 key，不影响游戏存档）、右侧 iframe 只读预览、差异对比。
+- 三种发布方式：`static` 下载 `content.json` 覆盖提交（GitHub Pages 即生效）/ `server` PUT 到参考后端 / `github` 用 Contents API 直接提交（token 只存本机浏览器）。
+- 后台左侧「预览与资源」分组还内嵌了 **UI 组件库**（`ui-kit/showcase.html` 主题控制台）与 **场景 Demo**（`ui-demo/index.html` 像素主界面），一个后台地址即可查看全部展示页。
+- 完整架构、字段表、部署路径见 `../docs/内容平台架构.md`。
+
 当前结果：
-- `smoke_v2`：**392 passed, 0 failed**（固定 `Math.random` 种子，每次运行一致；含概率分布、RTP、黑贷逾期、后山实操结算、军火与枪战结算、无限钓鱼/假口、地笼、电鱼小游戏 begin/finish 结算（成功/空手/翻车封顶）、游戏公告历史与旧档回退等校验）。
+- `smoke_v2`：**394 passed, 0 failed**（固定 `Math.random` 种子，每次运行一致；含概率分布、RTP、黑贷逾期、后山实操结算、军火与枪战结算、无限钓鱼/假口、地笼、电鱼小游戏 begin/finish 结算（成功/空手/翻车封顶）、游戏公告历史与旧档回退等校验）。
 - `sim`：300 局纯种田（不押注）bot 通关率 **约 99%**，失败仅偶发于第 7 天首期 500；还清后进入长期经营。
 - 棋牌概率（详见 `scripts/smoke_v2.mjs` 输出）：
   - 溪桥 21 点（A=1/11、S17、黑杰克 3:2、不可分牌）：4 万局基本策略模拟 RTP ≈ **100.8%**（单次模拟误差约 ±0.5%，长期贴近 99–100%）。
@@ -82,9 +107,10 @@ node scripts/sim.mjs        # 自动玩 300 局“只种田不押注”的 21 �
    - **骰宝（替代旧五骰扑克）**：筹码档 10/50/100/200；5 个投注区：小(4–10)/大(11–17)/单/双（×2，围骰通吃）、围骰（×34）；开奖前可清空退回；骰子滚动/弹跳动画、命中区高亮、中奖粒子。
    - **押庄闲**：标准百家乐第三张牌规则；押庄（1 赔 0.95，抽水 5%）/ 押闲（1 赔 1）/ 押和（1 赔 8）；和局退注；发牌/翻牌动画与结果徽标。
    - 概率与回报率公开在牌桌与规则卡上；押注保护默认开（单注 ≤ 余额 50%）。
-4. **程序化音频**
-   - 新增 4 首 WebAudio 合成循环 BGM：`title` / `village` / `casino` / `drive`，按场景自动切换（切轨淡出淡入 0.12s/0.4s）；设置里可开关「背景音乐」。
-   - 新增音效：筹码、发牌、翻牌、摇骰、落骰、引擎、碰撞、出界、到站、成就等。
+4. **背景音乐与音效（v2.9 起真实 BGM）**
+   - 4 首真实循环 BGM（`public/audio/bgm-{title,village,casino,drive}.mp3`，本地 ACE-Step 1.5 生成，节拍对齐循环裁剪 + -17 LUFS 响度归一，立体声 96kbps 共约 1.7MB），按场景自动切换（切轨淡出淡入 0.12–0.2s）；设置里可开关「背景音乐」与「音乐音量（轻/标准/响）」。
+   - 真实音频缺失 / 超时（3.5s）/ 解码失败时自动回退到 WebAudio 程序化合成（`TRACKS`，v2.9 修复了旋律事件表按小节归一化，不再叠音）。
+   - 音效：筹码、发牌、翻牌、摇骰、落骰、引擎、碰撞、出界、到站、成就等（WebAudio 合成）。
 5. **村庄来客与黑市（v2.2 新增，v2.4 黑市迁到村外野集）**
    - **行商老赵**：第 2 天起每天来村，在公告栏旁 / 老屋前 / 加工坊旁三个落脚点轮换；卖 3 样每日特供（种子/饵料，约 8 折，有限购），按日期种子确定性生成，次日刷新。
    - **流动棋牌车（移动棋牌室）**：每 3 天（第 3/6/9… 天）开到村口或公告栏旁，专属「鱼群转盘」：20 格（0×2、0.2×7、0.5×5、1×3、2×2、8×1），RTP 恰好 94.5%，每日限转 5 次，带旋转动画与粒子。
@@ -118,6 +144,15 @@ node scripts/sim.mjs        # 自动玩 300 局“只种田不押注”的 21 �
    - **风险**：按住通电「触电负荷」+24/s，松手 -22/s，满 100 立刻触电落水翻车；第 7 / 13 / 19 秒各有一次急流（提前 2.4 秒红色横幅 + 浪墙预警 + 安全石光圈），来袭瞬间若不在最左「安全石」（x ≤ 106）→ 被河水冲走翻车。翻车：本次渔获作废，损失 30% 金币（≥50）+ 村誉 -3 + 剩余电瓶清零；正常上岸（时间到 / 收手）渔获入仓、解锁图鉴、加经验。
    - **核心重构**：`core/nets.js` 移除一键 `useElectro`，改为 `beginElectro`（校验并扣 1 电瓶、返回小游戏参数）+ `finishElectro`（正常结算 / 翻车惩罚，独立可测）；`ELECTRO` 配置新增时长、负荷升降、电场、走位、安全石、急流时刻、鱼群权重/耐电时间；`panels_core.js` 的「下河电鱼」改为 `openModal({type:'electro'})`，黑市与渔具面板文案同步改为操作说明。
 
+12. **v2.9：真实 BGM（ACE-Step 本地生成）· 溪桥乐坊 · 音乐音量**
+   - **4 首真实 BGM**：`title` 27.87s / `village` 35.11s / `casino` 29.72s / `drive` 35.29s，均为节拍对齐循环裁剪（2s 等功率交叉淡化）+ -17 LUFS 响度归一，立体声 44.1kHz 96kbps MP3，合计约 1.7MB。曲目来自本地 ACE-Step 1.5（turbo DiT + 0.6B LM，int8 + CPU offload，8GB 显存），生成、分析与后处理脚本在 `D:\AI\scripts\`（不入库）。
+   - **播放器**：`audio.js` 优先 `fetch` + `decodeAudioData` 循环播放真实音频；文件缺失/超时/解码失败本会话记入 `_missing` 并回退程序化合成；`unlock()` 首手势补启动；`setBgmEnabled / setBgmVolume / setTrack` 统一管理真实/合成/加载三态。
+   - **修复程序化旋律 bug**：`_melodyMap()` 按「slot 不递增即换行」归一化 melody 事件表，每步最多 1 音（旧实现把事件下标当小节号，casino/drive 48 个音塌到 8 个拍点）。
+   - **音乐音量**：`settings.bgmVolume`（0.25/0.45/0.65，旧档非法值回退 0.45），设置面板新增选择行。
+   - **溪桥乐坊**：`music-lab/`（index.html + lab.css + lab.js + osc.js）零依赖 WebAudio 音色试听台——古筝/竹笛/琵琶/二胡/葫芦丝/木鱼 6 种合成音色、13 键电子琴（鼠标/触屏 + 键盘 A W S E D F T G Y H U J K）、4 种音阶、八度/音量/演示旋律、四首真实 BGM 在线试听；`scripts/music_server.mjs`（零依赖 Node，Range 支持，`--host 0.0.0.0` 局域网共享）运行：`node scripts/music_server.mjs --port 5199`。
+   - **版本与文档**：`GAME.version` → 2.9.0，`CHANGELOG` 新增 2.9.0；`config/content.json` 重新导出；`docs/v2重设计方案.md` 新增 §19（调研结论、诊断、实现、限制）。
+   - **验证**：`smoke_v2` 394 / `test_content` 81 / `ui-kit` 3421 / `sim` 98.3%；CDP 真实时间 headless Chrome 验证标题页真实 BGM 自动播放、切歌、缺失回退、关闭/重开、乐坊页 4/4 就绪且无 console 报错。
+
 ---
 
 ## 3. 目录结构
@@ -125,12 +160,20 @@ node scripts/sim.mjs        # 自动玩 300 局“只种田不押注”的 21 �
 ```
 farm-game-v2/
 ├─ index.html / style.css        入口与 @font-face（Fusion12 / WenKai）
-├─ package.json                  scripts: serve / test / sim / fonts
+├─ package.json                  scripts: serve / test / test:content / test:kit / sim / content:export / content:server / fonts
 ├─ public/fonts/                 子集化字体 woff2 + OFL 许可 + glyphs.txt
+├─ public/audio/                 ★ v2.9 真实循环 BGM（bgm-title/village/casino/drive.mp3，约 1.7MB）
+├─ music-lab/                    ★ v2.9 溪桥乐坊音色试听台（index.html / lab.css / lab.js / osc.js）
+├─ config/content.json           ★ v2.8 内容包（公告/置顶公告/提示/故事/任务/签到/天气/节气/村誉/货单/基础配置）
+├─ admin/                        ★ v2.8 内容管理后台（admin.html / admin.js / admin.css / publishers.js）
+├─ ui-kit/                       ★ 像素风 Canvas UI 组件库（src/ tokens·components·icons · showcase.html · test.mjs · README.md）
+├─ ui-demo/                      像素主界面场景 Demo（开发预览用，不参与正式构建）
 ├─ src/
-│  ├─ main.js                    等待字体加载→启动 App
+│  ├─ main.js                    等待字体 → 加载内容包（失败回退内置默认）→ 启动 App
 │  ├─ core/                      纯逻辑（无 DOM/wx 依赖，可 Node 单测）
-│  │  ├─ data.js                 作物/鱼/加工/节气/饵料/钓鱼难度/农机/车辆/庄园/配送/棋牌概率/贷款…
+│  │  ├─ data.js                 作物/鱼/加工/节气/饵料/钓鱼难度/农机/车辆/庄园/配送/棋牌概率/贷款… + buildDefaultContent/applyContent
+│  │  ├─ content.js              ★ v2.8 内容平台：schema 校验 / 归一化 / 差异 / 草稿 / loadContentPack 加载降级
+│  │  ├─ telemetry.js            ★ v2.9 玩家数据埋点：匿名 deviceId / 事件队列 / 存档快照 / sendBeacon 降级
 │  │  ├─ state.js                存档结构、newGame、订单/送货生成、migrate、estateInfo/getActiveVehicle…
 │  │  ├─ actions.js              所有动作：农活/一键农活/加工/送货驾驶结算/钓鱼/21点/骰宝/押庄闲/贷款/过夜…
 │  │  ├─ cards.js                扑克牌、21 点手牌、百家乐（第三张牌规则）、骰宝判定
@@ -141,9 +184,10 @@ farm-game-v2/
 │  │  ├─ loot.js / ledger.js     敌人掉落共享结算；ok/fail/金币/经验/图鉴基础工具
 │  │  └─ rng.js                  hashString + mulberry32
 │  └─ ui/
-│     ├─ framework.js            自研 Canvas UI 框架（字体/色板/按钮/面板/多指/按住/滚动/Toast/特效）
+│     ├─ framework.js            自研 Canvas UI 框架（字体/色板/按钮/面板/多指/按住/滚动/Toast/特效；v2.10 像素模式路由到 ui-kit，?ui=classic 回退）
+│     ├─ hud_pixel.js            ★ v2.10 像素风标题页 / 主界面 HUD / 焦点气泡 / 摇杆互动键
 │     ├─ sprites.js              像素精灵（作物、鱼、道具、宠物、敌人、加工品图标）
-│     ├─ audio.js                WebAudio 合成音效 + 程序化 BGM（TRACKS）
+│     ├─ audio.js                音效 + BGM 播放器（真实 MP3 优先，缺失回退程序化合成 TRACKS）
 │     ├─ world.js                ★ 2.5D 世界（44×48 含村外野集）：地图构建、chunk、建筑/摊位/树/农夫/船/河面地笼绘制、碰撞、A*、两套田块坐标
 │     ├─ drive.js                ★ 伪 3D 公路送货小游戏（全屏弹窗 + updateDrive / drawDrive）
 │     ├─ hill.js                 ★ 后山实操小游戏（摇杆/按住挥锄/方向翻滚闪避 + 残影/冷却环 + updateHill / drawHill）
@@ -154,7 +198,11 @@ farm-game-v2/
 │     ├─ panels_core.js          引导/手册/农田总览/农机店/播种/鱼塘/河边渔具/游戏公告/订单/老屋/加工坊/送货/仓库/银行/图鉴/设置…
 │     └─ panels_play.js          远征 + 棋牌室 Hub + 21 点 + 骰宝 + 押庄闲 + 2.5D 钓鱼 v2（不限次数/多段假口）+ updateCasino
 └─ scripts/
-   ├─ smoke_v2.mjs               v2.7 核心逻辑测试（392 断言，固定种子）
+   ├─ smoke_v2.mjs               v2.9 核心逻辑测试（394 断言，固定种子）
+   ├─ music_server.mjs           ★ v2.9 溪桥乐坊/本地音乐服务（支持局域网 --host 0.0.0.0）
+   ├─ test_content.mjs           ★ v2.8 内容平台测试（61 断言：schema / live binding / 降级 / 发布适配器 / 参考后端）
+   ├─ content_server.mjs         ★ 零依赖参考后端（GET/PUT /api/content + 静态托管 + 修订备份）
+   ├─ export_content.mjs         ★ 从 data.js 生成默认 config/content.json
    ├─ sim.mjs                    21 天承包挑战模拟
    └─ subset_fonts.py            字体子集化脚本
 ```
@@ -172,13 +220,15 @@ farm-game-v2/
 | 钓鱼难度/假口/2.5D 场景 | `data.js` → `FISH/BAITS/FISHING_DEPTHS/FISH_DIFFICULTY`；假口事件 `actions.js → beginFishingCast`；场景 `panels_play.js → drawFishingScene25D` / `updateFishing` |
 | 河边地笼 / 电鱼 | `data.js` → `RIVER_NETS`、`ELECTRO`（时长/负荷/电场/安全石/急流/鱼群耐电）；逻辑 `core/nets.js`（`beginElectro/finishElectro`）；点位 & 河面绘制 `ui/world.js` → `NET_SPOTS / drawRiverNet`；面板 `panels_core.js → drawNets`、黑市 `npc_panels.js` |
 | 电鱼实操小游戏手感 | `ui/electro.js`（场景绘制、走位/通电按键、鱼群 AI、负荷、急流、结算面板）；参数全在 `data.js → ELECTRO` |
-| 游戏公告 / 版本历史 | `data.js` → `CHANGELOG`；面板 `panels_core.js → drawChangelog`；入口 `drawOrders`；旧档自动弹 `app.js → continueGame` |
+| 游戏公告 / 版本历史 / 置顶公告 | **后台 `admin/admin.html`** 编辑 → 发布 `config/content.json`（默认值仍在 `data.js → CHANGELOG / NOTICE`）；面板 `panels_core.js → drawChangelog / drawOrders`；旧档自动弹 `app.js → continueGame` |
+| 每日任务 / 签到 / 天气 / 节气 / 村誉 / 行商货单 / 基础配置 | 后台 `admin/admin.html` 对应栏目 → 发布 `config/content.json`；schema 见 `../docs/内容平台架构.md` |
+| 像素 UI 组件 / 主题色 | `ui-kit/src/tokens.js`（`DEFAULT_THEME` / `THEME_PRESETS`）、`ui-kit/src/components.js`、`ui-kit/src/icons.js`；`ui-kit/showcase.html` 实时预览调色 |
 | NPC 排期/行商货单/黑市/黑贷 | `data.js` → `NPC_DEFS`、`MERCHANT_STOCK`、`BLACK_MARKET`；逻辑 `core/npcs.js`；弹窗 `ui/npc_panels.js`；站位 `ui/world.js` → `NPC_SPOTS` |
 | 后山实操手感/敌人节奏 | `data.js` → `HILL_COMBAT`、`ENEMIES`；`ui/hill.js` 顶部常量（PLAYER_SPEED/DASH_SPEED/DASH_TIME/DASH_CD/ATTACK_CD/ATTACK_REACH）；结算 `core/hill.js` |
 | 黑市军火/枪战 | `data.js` → `GUNS`、`GUNFIGHT`；动作 `npcs.js`（buyGun/buyAmmo/selectGun）与 `core/gunfight.js`；玩法 `ui/gunfight.js` |
 | 地图/建筑/POI/新田坐标 | `src/ui/world.js` → `buildWorld()`（村外野集/河水碰撞/鱼塘 POI）、`getPlotRect()`、`NPC_SPOTS`；动态 POI 在 `app.js` `getPois()` |
 | 手机操作布局（摇杆/按键） | `state.settings` → `joyMode/controlScale/mirrorControls`；`ui/app.js` → `controlCfg/joyBase/interactButton/inJoyZone/startJoy/drawControls`；`ui/hill.js` → `hillLayout/onPointerDown` 与底部控件；设置 UI 在 `ui/panels_core.js` → `drawSettings` |
-| BGM 曲目/音效 | `src/ui/audio.js` → `TRACKS`、`play()` |
+| BGM 曲目/音效 | 真实 BGM 文件 `public/audio/bgm-*.mp3`；音量/开关/回退 `src/ui/audio.js`（`BGM_FILES`、`setBgmVolume`）；合成曲目 `TRACKS`、`play()`；试听台 `music-lab/` |
 | 字体/色板/字号 | `src/ui/framework.js`；改文案后跑 `scripts/subset_fonts.py` |
 
 ---

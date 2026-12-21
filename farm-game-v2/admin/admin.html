@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>溪桥小农庄 · 内容管理后台</title>
+  <link rel="stylesheet" href="./admin.css" />
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">xiqiao-admin</span>
+    <span class="sub">溪桥小农庄 · 内容管理后台 <span id="gameVer"></span></span>
+    <span class="spacer"></span>
+    <span class="badge dot" id="badgeSource">—</span>
+    <span class="badge dot" id="badgeValid">—</span>
+    <span class="badge" id="badgeDirty">—</span>
+    <span class="badge" id="badgeTime">—</span>
+    <button class="btn ghost" id="btnReload" title="从 config/content.json 重新加载">重新加载</button>
+    <button class="btn" id="btnDirty" title="查看改动与发布">发布</button>
+  </header>
+  <nav class="nav" id="nav" aria-label="内容栏目"></nav>
+  <main class="main" id="main"></main>
+  <aside class="side" id="side" aria-label="预览与发布"></aside>
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="./admin.js"></script>
+</body>
+</html>

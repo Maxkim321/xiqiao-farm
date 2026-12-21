@@ -2,6 +2,7 @@
 // 核心面板：引导 / 选种 / 扩建 / 鱼塘 / 鱼苗 / 物品 / 银行 / 图鉴 / 设置 / 过夜 / 还款 / 结算
 // ---------------------------------------------------------------------------
 import { C, W, H } from './framework.js';
+import * as Kit from '../../ui-kit/src/index.js';
 import { drawSprite, drawFish, fishOverride } from './sprites.js';
 import * as A from '../core/actions.js';
 import {
@@ -9,7 +10,7 @@ import {
   DAILY_TASKS, SIGN_IN_REWARDS, WEATHERS, LOAN_PRODUCTS, STORY, KIND_LABEL,
   SOLAR_TERMS, VILLAGE_REP, BAITS, BAIT_CRAFT, solarTermForDay, FAMILY_LABEL,
   TOOLS, VEHICLES, VEHICLE_ORDER, ESTATE_TIERS, DESTINATIONS,
-  RIVER_NETS, ELECTRO, CHANGELOG,
+  RIVER_NETS, ELECTRO, CHANGELOG, NOTICE,
 } from '../core/data.js';
 import {
   getLevelInfo, getWeather, getNextUnpaidInstallment, getDueToday, getTotalDebt,
@@ -18,6 +19,7 @@ import {
 } from '../core/state.js';
 import { openFishing } from './panels_play.js';
 import * as NetCore from '../core/nets.js';
+import { track } from '../core/telemetry.js';
 import { getPlotRect, canStand } from './world.js';
 
 function fmt(n) {
@@ -492,7 +494,7 @@ export function drawBank(app, modal) {
       // 还款按钮
       const canAny = s.coins > 0;
       const mkRepay = (amt, label, style, x, w) => app.button({
-        x, y: y + 82, w, h: 32, label, style, size: 10.5, disabled: !canAny,
+        x, y: y + 62, w, h: 32, label, style, size: 10.5, disabled: !canAny,
         onClick: () => {
           const res = A.repayLoan(s, amt);
           if (!app.handleResult(res)) return;
@@ -505,7 +507,7 @@ export function drawBank(app, modal) {
       mkRepay(50, '还 50', 'secondary', 250, 60);
       mkRepay(100, '还 100', 'secondary', 316, 62);
       mkRepay(1e9, '全部还清', 'primary', 384, 70);
-      app.text('提前还款会先抵扣最近一期；全部还清后就不再欠钱。', 30, y + 116, { size: 10, weight: 500, color: C.muted, baseline: 'middle' });
+      app.text('提前还款会先抵扣最近一期；全部还清后就不再欠钱。', 30, y + 122, { size: 10, weight: 500, color: C.muted, baseline: 'middle' });
     } else {
       app.text(s.mode === 'challenge' ? '承包期结束 · 农场属于你' : '暂无欠款', 30, y + 34, { size: 18, weight: 800, color: '#3f6b4f', baseline: 'middle' });
       app.paragraph(
@@ -604,8 +606,11 @@ export function drawCodex(app, modal) {
     let y = bodyY + 10;
     for (const sec of sections) {
       const got = sec.ids.filter((id) => s.codex[sec.key]?.[id]?.discovered).length;
-      app.text(sec.title, 20, y + 14, { size: 16, weight: 800, color: C.ink, baseline: 'middle' });
-      app.text(`${got}/${sec.ids.length}`, 460, y + 14, { size: 12, weight: 700, color: C.muted, align: 'right', baseline: 'middle' });
+      const secIcon = sec.key === 'crops' ? 'seed' : sec.key === 'fish' ? 'fish' : 'ear';
+      Kit.drawIcon(app.ctx, secIcon, 28, y + 12, 1);
+      app.pixel(sec.title, 42, y + 13, { size: 17, color: C.ink, baseline: 'middle' });
+      const ptw = app.measurePixel(`${got}/${sec.ids.length}`, 11.5) + 12;
+      Kit.tag(app, 448 - ptw, y + 1, `${got}/${sec.ids.length}`, { bg: '#DDE9C8', fg: '#243D1A', border: '#3F6B2E', size: 11.5, h: 22 });
       y += 28;
       sec.ids.forEach((id, i) => {
         const col = i % 4;
@@ -614,7 +619,7 @@ export function drawCodex(app, modal) {
         const cy = y + row * 108;
         const entry = s.codex[sec.key]?.[id];
         const found = !!entry?.discovered;
-        app.panel(x, cy, 106, 100, { fill: found ? C.cream : '#eee4d2', border: found ? C.borderSoft : '#d5c6ae', radius: 13, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
+        app.panel(x, cy, 106, 100, { fill: found ? C.cream : '#EDE3D0', border: found ? '#C99A56' : '#D0BC96', radius: 13, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.10)' });
         const cx = x + 53;
         if (found) {
           sec.draw(id, cx, cy + 42);
@@ -640,13 +645,20 @@ export function drawCodex(app, modal) {
 export function drawSettings(app, modal) {
   const s = app.state;
   if (!s) return;
-  const contentH = 12 + 3 * 84 + 3 * 126 + 106 + 200 + 66 + 20;
+  const contentH = 12 + 3 * 84 + 4 * 126 + 106 + 200 + 66 + 20;
   app.sheet(modal, { title: '设置', sub: '声音、操作与存档', scroll: { id: 'settingsScroll', contentH } }, (bodyY) => {
     let y = bodyY + 12;
-    const row = (title, desc, btnLabel, activeStyle, onToggle) => {
+    const row = (title, desc, btnLabel, activeStyle, onToggle, iconName = null, on = true) => {
       app.panel(14, y, 452, 74, { fill: C.cream, border: C.borderSoft, radius: 14, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
-      app.text(title, 30, y + 26, { size: 15, weight: 800, color: C.ink, baseline: 'middle' });
-      app.paragraph(desc, 30, y + 36, 300, { size: 10.5, weight: 500, color: C.muted, lineHeight: 16, maxLines: 2 });
+      if (iconName) {
+        Kit.fillPixel(app, 26, y + 18, 38, 38, 2, on ? '#DDE9C8' : '#EFE6D3');
+        Kit.drawIcon(app.ctx, iconName, 45, y + 37, 2);
+        app.text(title, 76, y + 26, { size: 15, weight: 800, color: C.ink, baseline: 'middle' });
+        app.paragraph(desc, 76, y + 35, 258, { size: 10.5, weight: 500, color: C.muted, lineHeight: 15, maxLines: 2 });
+      } else {
+        app.text(title, 30, y + 26, { size: 15, weight: 800, color: C.ink, baseline: 'middle' });
+        app.paragraph(desc, 30, y + 36, 300, { size: 10.5, weight: 500, color: C.muted, lineHeight: 16, maxLines: 2 });
+      }
       app.button({ x: 346, y: y + 18, w: 106, h: 38, label: btnLabel, style: activeStyle, size: 12.5, onClick: onToggle });
       y += 84;
     };
@@ -673,13 +685,24 @@ export function drawSettings(app, modal) {
       app.save();
       if (s.settings.sfx) app.sfx.play('coin');
       app.toastMsg(s.settings.sfx ? '音效已开启' : '音效已关闭', 'info');
-    });
-    row('背景音乐', '程序化合成的村庄 / 棋牌室 / 公路驾驶 BGM，无需下载，按场景自动切换', s.settings.bgm !== false ? '已开启' : '已关闭', s.settings.bgm !== false ? 'green' : 'secondary', () => {
+    }, 'star', s.settings.sfx !== false);
+    row('背景音乐', '标题 / 村庄 / 棋牌室 / 公路驾驶 4 首真实 BGM（缺失时自动回退合成），按场景自动切换', s.settings.bgm !== false ? '已开启' : '已关闭', s.settings.bgm !== false ? 'green' : 'secondary', () => {
       s.settings.bgm = !(s.settings.bgm !== false);
       app.sfx.setBgmEnabled(s.settings.bgm);
       app.save();
       app.sfx.play('click');
       app.toastMsg(s.settings.bgm ? '背景音乐已开启' : '背景音乐已关闭', 'info');
+    }, 'gear', s.settings.bgm !== false);
+    choiceRow('音乐音量', '调节标题 / 村庄 / 棋牌室 / 公路驾驶 BGM 的音量；音效音量不受影响。', [
+      { label: '轻', value: 0.25 },
+      { label: '标准', value: 0.45 },
+      { label: '响', value: 0.65 },
+    ], Number(s.settings.bgmVolume) || 0.45, (v) => {
+      s.settings.bgmVolume = v;
+      app.sfx.setBgmVolume(v);
+      app.save();
+      app.sfx.play('click');
+      app.toastMsg(v === 0.25 ? '音乐音量：轻' : v === 0.65 ? '音乐音量：响' : '音乐音量：标准', 'info');
     });
 
     // v2.5 操作设置：摇杆方式 / 按键大小 / 左右镜像
@@ -717,7 +740,7 @@ export function drawSettings(app, modal) {
       app.save();
       app.sfx.play('click');
       app.toastMsg(s.settings.safeMode ? '押注保护已开启' : '押注保护已关闭，请理性游戏', 'info');
-    });
+    }, 'lock', s.settings.safeMode !== false);
 
     // 存档信息
     app.panel(14, y, 452, 96, { fill: C.cream, border: C.borderSoft, radius: 14, line: 2, lift: 2, shadow: 'rgba(43,35,32,0.08)' });
@@ -1056,8 +1079,10 @@ export function drawOrders(app, modal) {
   const s = app.state;
   const term = getSolarTerm(s);
   const rep = s.village?.rep || 0;
-  const idx = s.signIn.dayIndex % 7;
-  let cy = 104;
+  const idx = s.signIn.dayIndex % Math.max(1, SIGN_IN_REWARDS.length);
+  const noticeOn = !!(NOTICE.enabled && (NOTICE.title || NOTICE.body));
+  const noticeH = noticeOn ? 76 : 0;
+  let cy = 104 + noticeH;
   cy += 30 + 3 * 118 + 16 + 32 + DAILY_TASKS.length * 58 + 16 + 32 + 80 + 52;
   const contentH = cy - 98 + 20 + 64;
   app.sheet(modal, {
@@ -1066,6 +1091,18 @@ export function drawOrders(app, modal) {
     scroll: { id: 'ordersScroll', contentH },
   }, (bodyY) => {
     let y = bodyY + 8;
+    // v2.8 置顶公告（后台/内容包可维护：标题 + 正文 + 类型 + 日期）
+    if (noticeOn) {
+      const nk = NOTICE.kind || 'info';
+      const bg = nk === 'warning' ? '#fde7dc' : nk === 'event' ? '#fff3cf' : '#eef6e8';
+      const bd = nk === 'warning' ? '#d79a86' : nk === 'event' ? '#d9b56a' : '#a9c29a';
+      const fg = nk === 'warning' ? '#8e2f22' : nk === 'event' ? '#7a4a1a' : '#2f5b3e';
+      app.panel(14, y, 452, 68, { fill: bg, border: bd, radius: 12, line: 2.2, lift: 2, shadow: 'rgba(58,42,30,0.12)' });
+      app.pixel(NOTICE.title || '公告', 28, y + 22, { size: 17, color: fg, baseline: 'middle' });
+      if (NOTICE.date) app.text(NOTICE.date, 448, y + 23, { size: 11, weight: 600, color: C.muted, align: 'right', baseline: 'middle' });
+      if (NOTICE.body) app.paragraph(NOTICE.body, 28, y + 31, 420, { size: 11.5, weight: 500, color: C.inkSoft, lineHeight: 16, maxLines: 2 });
+      y += noticeH + 6;
+    }
     // v2.6 游戏公告入口（当前 + 历史版本更新记录）
     app.panel(14, y, 452, 54, { fill: '#eef6e8', border: '#a9c29a', radius: 12, line: 2.2, lift: 2, shadow: 'rgba(58,42,30,0.12)' });
     app.pixel('游戏公告', 28, y + 28, { size: 18, color: '#2f5b3e', baseline: 'middle' });
@@ -1102,6 +1139,7 @@ export function drawOrders(app, modal) {
           onClick: () => {
             const res = A.deliverOrder(s, order.id);
             if (!app.handleResult(res)) return;
+            track('order_deliver', { coins: res.coins, xp: res.xp });
             app.sfx.play('order');
             app.confetti(x + 380, y + 30, 22);
             app.toastMsg(`订单完成！+${res.coins} 金币 · +${res.xp} 经验 · 村誉 +${res.rep}${res.repHigh ? '（乡里口碑加成）' : ''}`, 'success');
@@ -1145,10 +1183,10 @@ export function drawOrders(app, modal) {
     app.text('7 天一轮 · 断签不惩罚', 116, y + 17, { size: 13, weight: 500, color: C.muted, baseline: 'middle' });
     y += 32;
     const claimedToday = s.signIn.lastClaimDay === s.day;
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < SIGN_IN_REWARDS.length; i++) {
       const bw = 58;
       const bx = 19 + i * 63.5;
-      const reward = SIGN_IN_REWARDS[i];
+      const reward = SIGN_IN_REWARDS[i] || { coins: 0 };
       const isPast = i < idx;
       const isCurrent = i === idx;
       app.panel(bx, y, bw, 68, { fill: isPast ? '#ead9ba' : isCurrent ? '#ffe9b8' : C.paper, border: isCurrent ? C.orangeDark : C.borderSoft, radius: 10, line: isCurrent ? 3 : 2, lift: 2, shadow: 'rgba(58,42,30,0.16)' });
@@ -1158,7 +1196,7 @@ export function drawOrders(app, modal) {
       if (isPast) app.pixel('✓', bx + bw - 12, y + 12, { size: 13, color: '#3f6b2e', align: 'center', baseline: 'middle' });
     }
     y += 78;
-    const reward = SIGN_IN_REWARDS[idx];
+    const reward = SIGN_IN_REWARDS[idx] || { coins: 0 };
     app.button({
       x: 130, y, w: 220, h: 44, style: claimedToday ? 'secondary' : 'accent', size: 19,
       label: claimedToday ? '今天已签到' : `签到 +${reward.coins} 金币${reward.feed ? ` +${reward.feed} 饵料` : ''}`, disabled: claimedToday,
@@ -1526,11 +1564,12 @@ export function drawFarm(app, modal) {
       ['空地', `${emptyDry + emptyPaddy} 块`, C.cream, C.inkSoft],
     ];
     const cw = 106;
+    const cellAccent = [C.green, C.blue, C.gold, C.borderSoft];
     cells.forEach(([k, v, bg, fg], i) => {
       const cx = 14 + i * 113;
-      app.panel(cx, y, cw, 64, { fill: bg, border: C.borderSoft, radius: 11, line: 2, lift: 2, shadow: 'rgba(58,42,30,0.12)' });
-      app.text(k, cx + 12, y + 19, { size: 11.5, weight: 600, color: C.muted, baseline: 'middle' });
-      app.text(v, cx + 12, y + 43, { size: 19, weight: 800, color: fg, baseline: 'middle' });
+      Kit.card(app, cx, y, cw, 66, { fill: bg, border: '#C99A56', cut: 3, shadow: true, accent: cellAccent[i] });
+      app.text(k, cx + 14, y + 20, { size: 11.5, weight: 700, color: C.muted, baseline: 'middle' });
+      app.text(v, cx + 14, y + 45, { size: 19, weight: 800, color: fg, baseline: 'middle' });
     });
     y += 74;
     // 农机状态
@@ -1557,6 +1596,7 @@ export function drawFarm(app, modal) {
       onClick: () => {
         const res = A.harvestAllReady(s);
         if (!app.handleResult(res)) return;
+        track('harvest_all', { count: res.count });
         app.sfx.play('harvest');
         app.confetti(W / 2, 260, 28);
         const names = {};
@@ -1578,7 +1618,7 @@ export function drawFarm(app, modal) {
         const by = y + 30 + row * 46;
         const sel = modal.pickCrop === c.id;
         app.button({
-          x: bx, y: by, w: 80, h: 38, label: c.name, style: sel ? 'accent' : 'secondary', size: 14,
+          x: bx, y: by, w: 80, h: 38, label: c.name, style: sel ? 'reward' : 'secondary', size: 13.5,
           onClick: () => { modal.pickCrop = c.id; app.sfx.play('click'); },
         });
       });
@@ -1623,16 +1663,17 @@ export function drawFarm(app, modal) {
       const crop = plot.cropId ? CROPS[plot.cropId] : null;
       const isReady = crop && plot.growth >= crop.days;
       const paddy = isPaddyPlot(plot.id);
-      const bg = isReady ? '#ffe9a8' : paddy && !crop ? '#cfe6ea' : !crop ? '#e9dfd0' : '#eef3df';
-      app.fillRoundRect(bx, by, 40, 38, 9, bg);
-      app.strokeRoundRect(bx, by, 40, 38, 9, isReady ? C.orangeDark : 'rgba(58,42,30,0.15)', isReady ? 2 : 1.5);
+      const bg = isReady ? '#F9E6B4' : paddy && !crop ? '#D4E6EA' : !crop ? '#E9DFCF' : '#E8F0DC';
+      Kit.fillPixel(app, bx, by, 40, 38, 3, isReady ? C.goldDark : C.border);
+      Kit.fillPixel(app, bx + 2, by + 2, 36, 34, 2, bg);
       if (crop) drawSprite(app.ctx, `crop_${crop.id}`, bx + 20, by + 20, { scale: 1.4 });
       else app.text(paddy ? '水' : '＋', bx + 20, by + 20, { size: 13, weight: 700, color: 'rgba(58,42,30,0.4)', align: 'center', baseline: 'middle' });
       if (isReady) {
-        app.fillRoundRect(bx + 29, by - 3, 14, 14, 7, '#F2B441');
-        app.pixel('!', bx + 36, by + 5, { size: 10, color: '#3A2A10', align: 'center', baseline: 'middle' });
+        Kit.fillPixel(app, bx + 27, by - 4, 16, 16, 3, C.goldDark);
+        Kit.fillPixel(app, bx + 29, by - 2, 12, 12, 2, C.gold);
+        app.pixel('!', bx + 35, by + 5, { size: 10, color: '#3A2A10', align: 'center', baseline: 'middle' });
       } else if (plot.watered && crop) {
-        app.fillRoundRect(bx + 32, by + 2, 6, 6, 3, '#5b9db0');
+        Kit.fillPixel(app, bx + 30, by + 2, 7, 7, 2, C.blue);
       }
       app.addHit(`farm:go:${plot.id}`, bx, by, 40, 40, () => {
         const r = getPlotRect(plot.id);
@@ -1686,6 +1727,7 @@ export function drawShop(app, modal) {
         onClick: () => {
           const res = A.buyTool(s, tool.id);
           if (!app.handleResult(res)) return;
+          track('buy_tool', { tool: tool.id, cost: tool.cost });
           app.sfx.play('order');
           app.toastMsg(`买到了${tool.name}！${tool.id === 'sprinkler' ? '以后每晚自动浇水' : tool.id === 'harvester' ? '去农田木牌一键收获' : tool.id === 'seeder' ? '去农田木牌一键播种' : '作物每晚多长 1 天'}`, 'success');
         },
@@ -1725,6 +1767,7 @@ export function drawShop(app, modal) {
         onClick: () => {
           const res = owned ? A.selectVehicle(s, vid) : A.buyVehicle(s, vid);
           if (!app.handleResult(res)) return;
+          track(owned ? 'select_vehicle' : 'buy_vehicle', { vehicle: vid });
           app.sfx.play('order');
           app.toastMsg(owned ? `现在开${veh.name}` : `买到了${veh.name}！${veh.id === 'truck' ? '能装 2 单货' : '能装 3 单货'}`, 'success');
         },

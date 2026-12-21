@@ -21,3 +21,13 @@ farm-game-v2/shots/
 # Python
 __pycache__/
 *.pyc
+
+# 内容平台本地运行数据（玩家埋点 / 修订备份）
+farm-game-v2/data/
+farm-game-v2/config/revisions/
+
+# 运行时日志
+debug.log
+
+# ui-demo 本地截图输出
+farm-game-v2/ui-demo/shots/

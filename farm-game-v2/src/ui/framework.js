@@ -3,6 +3,7 @@
 // 逻辑宽固定 480，逻辑高按屏幕比例自适应（854~1120），内部按 2x 渲染。
 // ---------------------------------------------------------------------------
 import { drawSprite } from './sprites.js';
+import * as Kit from '../../ui-kit/src/index.js';
 
 export const W = 480;
 export const BASE_H = 854;
@@ -24,38 +25,60 @@ export const FONT_PIXEL = '"Fusion12", "PingFang SC", "Microsoft YaHei", sans-se
 export const FONT_BODY = '"WenKai", "Fusion12", "PingFang SC", "Microsoft YaHei", sans-serif';
 export const FONT = FONT_BODY;
 
-// 暖色田园 · 治愈像素风 tokens
-export const C = {
-  ink: '#3A2A1E',
-  inkSoft: '#5B4330',
-  muted: '#8a735c',
-  cream: '#F8E8C6',
-  paper: '#FFF4DC',
-  paperDark: '#F0DDB8',
-  creamDark: '#EAD7B2',
-  border: '#5A3A22',
-  borderSoft: '#b99668',
-  orange: '#F2B441',
-  orangeDark: '#b9782a',
-  orangeLip: '#8f5a1e',
-  green: '#3F6B2E',
-  greenDark: '#2B4D1F',
-  greenLip: '#1F3A16',
-  leaf: '#7fae6a',
-  leafDark: '#5f8c4e',
-  red: '#B84A32',
-  redDark: '#8f3524',
-  redLip: '#6e271b',
-  gold: '#F2B441',
-  goldDark: '#c98f24',
-  blue: '#4f8fa0',
-  blueDark: '#3a6c7a',
-  navy: '#2e4a55',
-  white: '#ffffff',
-  disabled: '#cdbfa6',
-  disabledDark: '#b3a288',
-  disabledText: '#8b7a66',
+// 皮肤开关（v2.10）：默认使用 ui-kit 像素风皮肤；?ui=classic 回退旧皮肤
+export const UI_MODE = (() => {
+  try {
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('ui') === 'classic') return 'classic';
+  } catch { /* ignore */ }
+  return 'pixel';
+})();
+
+// 色板（旧键保留兼容；像素皮肤下直接取 ui-kit 当前主题）
+const LEGACY_C = {
+  ink: '#3A2A1E', inkSoft: '#5B4330', muted: '#8a735c',
+  cream: '#F8E8C6', paper: '#FFF4DC', paperDark: '#F0DDB8', creamDark: '#EAD7B2',
+  border: '#5A3A22', borderSoft: '#b99668',
+  orange: '#F2B441', orangeDark: '#b9782a', orangeLip: '#8f5a1e',
+  green: '#3F6B2E', greenDark: '#2B4D1F', greenLip: '#1F3A16',
+  leaf: '#7fae6a', leafDark: '#5f8c4e',
+  red: '#B84A32', redDark: '#8f3524', redLip: '#6e271b',
+  gold: '#F2B441', goldDark: '#c98f24',
+  blue: '#4f8fa0', blueDark: '#3a6c7a', navy: '#2e4a55',
+  white: '#ffffff', disabled: '#cdbfa6', disabledDark: '#b3a288', disabledText: '#8b7a66',
 };
+const PIXEL_C = {
+  ink: '#3B2614', inkSoft: '#5A3E26', muted: '#8A6B48',
+  cream: '#FBF0D8', paper: '#FFF4DC', paperDark: '#F2E0BE', creamDark: '#EAD7B2',
+  border: '#8A5A32', borderSoft: '#B08A5E',
+  orange: '#E8843C', orangeDark: '#B85A24', orangeLip: '#7E3A14',
+  green: '#5E9440', greenDark: '#3F6B2E', greenLip: '#2C4D20',
+  leaf: '#7BB04B', leafDark: '#4F8F3A',
+  red: '#C94F3A', redDark: '#8E2F22', redLip: '#5E1D14',
+  gold: '#F5C542', goldDark: '#D99A2B',
+  blue: '#5DB3D4', blueDark: '#3E8FB5', navy: '#2e4a55',
+  white: '#ffffff', disabled: '#C9B79A', disabledDark: '#9C8A6E', disabledText: '#6E5C44',
+};
+// 旧代码 import { C } 后直接读 C.xxx —— 导出对象按皮肤取色
+export const C = UI_MODE === 'pixel' ? PIXEL_C : LEGACY_C;
+
+// 旧按钮 style → ui-kit style 映射
+const KIT_STYLE = {
+  primary: 'primary', green: 'primary', secondary: 'secondary', light: 'secondary',
+  accent: 'accent', reward: 'reward', danger: 'danger', ghost: 'ghost', textDanger: 'ghost',
+};
+
+// 把旧 C.* 颜色值映射到像素主题里的语义色（面板内联 fill/border 的兼容层）
+const COLOR_MAP = {
+  [LEGACY_C.paper]: PIXEL_C.paper, [LEGACY_C.cream]: PIXEL_C.cream, [LEGACY_C.creamDark]: PIXEL_C.creamDark,
+  [LEGACY_C.paperDark]: PIXEL_C.paperDark, [LEGACY_C.border]: PIXEL_C.border, [LEGACY_C.borderSoft]: PIXEL_C.borderSoft,
+  [LEGACY_C.ink]: PIXEL_C.ink, [LEGACY_C.inkSoft]: PIXEL_C.inkSoft, [LEGACY_C.muted]: PIXEL_C.muted,
+  [LEGACY_C.green]: PIXEL_C.green, [LEGACY_C.red]: PIXEL_C.red, [LEGACY_C.orange]: PIXEL_C.orange,
+  [LEGACY_C.gold]: PIXEL_C.gold, [LEGACY_C.blue]: PIXEL_C.blue, [LEGACY_C.leaf]: PIXEL_C.leaf,
+};
+function mapColor(v) {
+  if (UI_MODE !== 'pixel' || typeof v !== 'string') return v;
+  return COLOR_MAP[v] || v;
+}
 
 export class Framework {
   constructor(canvas, renderScale = 2) {
@@ -98,6 +121,7 @@ export class Framework {
     const vw = window.innerWidth || W;
     const vh = window.innerHeight || BASE_H;
     logicalHeightForViewport(vw, vh);
+    this.H = H;
     const scale = Math.min(vw / W, vh / H);
     this.canvas.width = W * this.renderScale;
     this.canvas.height = H * this.renderScale;
@@ -326,10 +350,24 @@ export class Framework {
     ctx.stroke();
   }
 
-  /** 纸片/木框面板：3px 深棕描边 + 4px 硬偏移阴影（无模糊） */
+  /** 纸片/木框面板：像素皮肤下 line>=3 用 ui-kit 木框面板，其余用切角纸卡；classic 回退旧实现 */
   panel(x, y, w, h, opts = {}) {
     const ctx = this.ctx;
     const { fill = C.paper, border = C.border, radius = 12, line = 3, shadow = 'rgba(58,42,30,0.32)', lift = 4 } = opts;
+    if (UI_MODE === 'pixel') {
+      const f = mapColor(fill);
+      const b = mapColor(border);
+      if (line >= 3) {
+        Kit.panel(this, x, y, w, h, { fill: f, cut: 4, lift: Math.max(3, lift) });
+      } else {
+        Kit.card(this, x, y, w, h, {
+          fill: f, border: b, cut: 3,
+          shadow: !!shadow && lift >= 3,
+          accent: opts.accent || null,
+        });
+      }
+      return;
+    }
     if (shadow) {
       ctx.fillStyle = shadow;
       this.roundRectPath(x, y + lift, w, h, radius);
@@ -412,6 +450,24 @@ export class Framework {
       fill = 'rgba(58,42,30,0.62)', text = '', color = C.paper, size = 14, weight = 600,
       align = 'center', border = null, icon = null, iconScale = 1, iconGap = 4, font = FONT_PIXEL,
     } = opts;
+    if (UI_MODE === 'pixel') {
+      const cut = Math.min(3, Math.floor(h / 4));
+      const px = Math.round(x), py = Math.round(y), hh = Math.round(h);
+      if (border) Kit.fillPixel(this, px, py, w, hh, cut, mapColor(border));
+      const ins = border ? 1.5 : 0;
+      if (fill) Kit.fillPixel(this, px + ins, py + ins, w - ins * 2, hh - ins * 2, Math.max(1, cut - 1), fill);
+      const tw = this.measure(text, size, weight, font);
+      const totalW = tw + (icon ? 8 * iconScale + iconGap : 0);
+      let tx = px + w / 2;
+      if (align === 'left') tx = px + 10 + (icon ? 8 * iconScale + iconGap : 0);
+      else if (icon) {
+        const startX = px + (w - totalW) / 2;
+        drawSprite(this.ctx, icon, startX + 4 * iconScale, py + hh / 2, { scale: iconScale });
+        tx = startX + 8 * iconScale + iconGap + tw / 2;
+      }
+      if (text) this.text(text, tx, py + hh / 2 + 1, { size, weight, color, align: 'center', baseline: 'middle', font });
+      return;
+    }
     if (fill) this.fillRoundRect(x, y, w, h, h / 2, fill);
     if (border) this.strokeRoundRect(x, y, w, h, h / 2, border, 2);
     let tx = x + w / 2;
@@ -427,6 +483,16 @@ export class Framework {
 
   progressBar(x, y, w, h, ratio, opts = {}) {
     const { bg = 'rgba(58,42,30,0.18)', fill = C.leaf, radius = h / 2, border = null } = opts;
+    if (UI_MODE === 'pixel') {
+      const T = Kit.theme();
+      // 半透明深色槽在像素皮肤下会透出深木描边，统一换成实心浅木槽
+      const bgMapped = typeof bg === 'string' && bg.startsWith('rgba(') ? '#E0CBA4' : mapColor(bg);
+      Kit.progressBar(this, x, y, w, h, ratio, {
+        fill: mapColor(fill), bg: bgMapped,
+        border: border ? mapColor(border) : T.woodDeep,
+      });
+      return;
+    }
     this.fillRoundRect(x, y, w, h, radius, bg);
     const clamped = Math.max(0, Math.min(1, ratio));
     if (clamped > 0.01) {
@@ -452,6 +518,19 @@ export class Framework {
       radius = Math.min(10, h / 2), sound = undefined, id = null, badge = null,
       align = 'center', font = FONT_PIXEL, onDown = null, onUp = null, noHit = false, pressed = false,
     } = opts;
+    if (UI_MODE === 'pixel') {
+      const spriteIcon = icon && typeof icon === 'string' && !Kit.hasIcon(icon) ? icon : null;
+      const kitIcon = icon && !spriteIcon ? icon : null;
+      return Kit.button(this, {
+        x, y, w, h, label, sub, icon: kitIcon,
+        iconRender: spriteIcon ? (c, cx, cy, iw) => drawSprite(c, spriteIcon, cx, cy, { scale: iw / 8 }) : null,
+        style: KIT_STYLE[style] || 'primary', size, weight, disabled,
+        onClick: noHit ? null : onClick, onDown, onUp,
+        sound: sound === undefined ? 'none' : sound,
+        id, badge, font, align, noHit, pressed,
+        textColor: style === 'textDanger' ? C.red : null,
+      });
+    }
     const btnId = id || `btn:${label}:${Math.round(x)},${Math.round(y)},${Math.round(w)}`;
     const isPressed = pressed || (this.activeHit && this.activeHit.id === btnId && !disabled);
     const theme = {
@@ -506,6 +585,29 @@ export class Framework {
   roundButton(opts) {
     const { x, y, r = 24, label = '×', onClick, style = 'secondary', size = 24, sound = undefined, id = null } = opts;
     const rid = id || `rb:${Math.round(x)},${Math.round(y)}`;
+    if (UI_MODE === 'pixel') {
+      if (label === '×') {
+        Kit.closeButton(this, x, y, r, onClick, rid);
+        return;
+      }
+      const T = Kit.theme();
+      const ctx = this.ctx;
+      const pressed = this.activeHit && this.activeHit.id === rid;
+      const off = pressed ? 2 : 0;
+      const fill = style === 'primary' ? T.green : style === 'accent' ? T.orange : style === 'danger' ? T.red : T.wood;
+      const ink = style === 'secondary' ? T.ink : '#FFF9EA';
+      ctx.fillStyle = 'rgba(30,18,8,0.32)';
+      ctx.beginPath(); ctx.arc(x, y + off + 3, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = T.ink;
+      ctx.beginPath(); ctx.arc(x, y + off, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = fill;
+      ctx.beginPath(); ctx.arc(x, y + off, r - 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,249,234,0.28)';
+      ctx.beginPath(); ctx.arc(x, y + off - r * 0.28, r * 0.46, 0, Math.PI * 2); ctx.fill();
+      this.text(label, x, y + off + 1, { size, weight: 800, color: ink, align: 'center', baseline: 'middle', font: FONT_PIXEL });
+      this.addHit(rid, x - r, y - r, r * 2, r * 2, onClick, { sound });
+      return;
+    }
     const pressed = this.activeHit && this.activeHit.id === rid;
     const off = pressed ? 2 : 0;
     const fill = style === 'primary' ? C.green : style === 'accent' ? C.orange : style === 'danger' ? C.red : C.paper;
@@ -672,6 +774,25 @@ export class Framework {
       const y = ty - (1 - fadeIn) * 8;
       ctx.save();
       ctx.globalAlpha = a;
+      if (UI_MODE === 'pixel') {
+        const Tk = Kit.theme();
+        const bg = t.kind === 'error' ? Tk.red : t.kind === 'success' ? Tk.green : t.kind === 'gold' ? Tk.gold : Tk.woodDeep;
+        const fg = t.kind === 'gold' ? Tk.goldInk : '#FFF9EA';
+        Kit.fillPixel(this, x + 1, y + 4, w, it.h, 4, 'rgba(30,18,8,0.34)');
+        Kit.fillPixel(this, x, y, w, it.h, 4, Tk.ink);
+        Kit.fillPixel(this, x + 2, y + 2, w - 4, it.h - 4, 3, bg);
+        if (it.lines.length === 1) {
+          this.text(it.lines[0], W / 2, y + it.h / 2 + 1, { size: it.size, weight: 700, color: fg, align: 'center', baseline: 'middle' });
+        } else {
+          const startY = y + (it.h - (it.lines.length - 1) * 21) / 2 + 1;
+          it.lines.forEach((ln, i) => {
+            this.text(ln, W / 2, startY + i * 21, { size: it.size, weight: 700, color: fg, align: 'center', baseline: 'middle' });
+          });
+        }
+        ctx.restore();
+        ty += it.h + 6;
+        continue;
+      }
       const bg = t.kind === 'error' ? '#8f3129' : t.kind === 'success' ? '#2f5a2a' : t.kind === 'gold' ? '#7a5a1e' : 'rgba(58,42,30,0.9)';
       this.fillRoundRect(x, y + 3, w, it.h, 12, 'rgba(0,0,0,0.25)');
       this.fillRoundRect(x, y, w, it.h, 12, bg);

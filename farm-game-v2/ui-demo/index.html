@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#213c33" />
+  <title>溪桥小农庄 · UI 升级 Demo</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    #stage { padding-bottom: 50px; }
+    #game { max-height: calc(100vh - 54px); }
+    .demo-bar {
+      position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 5px; z-index: 10; padding: 5px 8px;
+      background: rgba(40, 30, 22, 0.78); border-radius: 14px;
+      max-width: calc(100vw - 12px); overflow-x: auto; white-space: nowrap;
+      font-family: "WenKai", "Fusion12", sans-serif; scrollbar-width: none;
+    }
+    .demo-bar::-webkit-scrollbar { display: none; }
+    .demo-bar .brand {
+      color: #e5b85c; font-size: 12px; font-weight: 700; padding: 0 6px 0 4px;
+      border-right: 1px solid rgba(255, 246, 229, 0.18); margin-right: 2px;
+    }
+    .demo-bar button {
+      border: 0; border-radius: 9px; padding: 6px 10px; font-size: 12.5px; cursor: pointer;
+      background: rgba(255, 246, 229, 0.12); color: #fff6e5; font-family: inherit;
+    }
+    .demo-bar button.on { background: #e5b85c; color: #49382b; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" width="960" height="1708" aria-label="溪桥小农庄 UI 升级 Demo"></canvas>
+  </div>
+  <div class="demo-bar" id="demoBar"></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

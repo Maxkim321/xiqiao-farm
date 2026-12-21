@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>溪桥乐坊 · 音色试听台</title>
+  <link rel="stylesheet" href="./lab.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="brand">
+        <span class="logo">♪</span>
+        <div>
+          <h1>溪桥乐坊</h1>
+          <p>零依赖 WebAudio 音色试听台 · 弹一弹六件民族乐器，听听游戏里的真实 BGM</p>
+        </div>
+      </div>
+      <a class="back" href="../index.html">← 回到溪桥小农庄</a>
+    </header>
+
+    <main class="grid">
+      <!-- 左：电子琴 -->
+      <section class="card">
+        <div class="card-head">
+          <h2>试音台</h2>
+          <span class="hint">点琴键 / 电脑键盘 A W S E D F T G Y H U J K</span>
+        </div>
+        <div class="voice-row" id="voiceRow"></div>
+        <div class="piano" id="piano"></div>
+        <div class="hint" id="scaleHint"></div>
+        <div class="knob-row">
+          <label>音阶
+            <select id="scaleSel"></select>
+          </label>
+          <label>八度
+            <select id="octSel">
+              <option value="0">中音</option>
+              <option value="1">高音</option>
+              <option value="-1">低音</option>
+            </select>
+          </label>
+          <label>音量
+            <input id="volRange" type="range" min="0" max="100" value="80" />
+          </label>
+          <button id="demoBtn" class="btn">▶ 听一段演示旋律</button>
+        </div>
+        <details class="tips">
+          <summary>怎么玩 / 为什么听起来不一样</summary>
+          <p>六件乐器都用 WebAudio 振荡器与滤波器现场合成，不加载任何采样文件，所以手机也能秒开。古筝是三角波拨弦加高次泛音，竹笛是正弦叠加窄带气声和延迟颤音，二胡是锯齿波过共振峰加滑入颤音，木鱼完全靠短促包络。</p>
+        </details>
+      </section>
+
+      <!-- 右：真实 BGM 试听 -->
+      <section class="card">
+        <div class="card-head">
+          <h2>游戏里的四首真实 BGM</h2>
+          <span class="hint" id="bgmSource">读取中…</span>
+        </div>
+        <div class="bgm-list" id="bgmList"></div>
+        <audio id="player" controls preload="metadata"></audio>
+        <div class="hint">如果显示「缺失」，说明对应的 mp3 还没有生成，游戏内会自动回退到程序化合成 BGM。</div>
+      </section>
+    </main>
+
+    <footer class="foot">溪桥小农庄 · 溪桥乐坊（本地试听页；用 <code>node scripts/music_server.mjs</code> 可在局域网给室友打开）</footer>
+  </div>
+  <script type="module" src="./lab.js"></script>
+</body>
+</html>

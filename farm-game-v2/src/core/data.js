@@ -6,7 +6,7 @@
 export const GAME = {
   title: '溪桥小农庄',
   subtitle: '慢生活农场物语',
-  version: '2.7.1',
+  version: '2.10.0',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
   maxPlots: 20,
@@ -150,7 +150,7 @@ export const FAMILY_LABEL = {
 };
 
 // ------------------------------ 节气 / 轮作 -----------------------------------
-export const SOLAR_TERMS = [
+export let SOLAR_TERMS = [
   { id: 'chunfen', name: '春分', crops: ['radish', 'lettuce', 'rice'], desc: '宜种：萝卜、生菜、水稻（收获时金币 +15%）' },
   { id: 'guyu', name: '谷雨', crops: ['wheat', 'rice', 'strawberry'], desc: '宜种：小麦、水稻、草莓（收获时金币 +15%）' },
   { id: 'xiaoman', name: '小满', crops: ['strawberry', 'pumpkin', 'starberry', 'cloudrice'], desc: '宜种：草莓、南瓜、星莓、云稻（收获时金币 +15%）' },
@@ -161,7 +161,7 @@ export function solarTermForDay(day) {
   return SOLAR_TERMS[idx];
 }
 
-export const VILLAGE_REP = {
+export let VILLAGE_REP = {
   orderGain: 2,
   deliveryGain: 3,
   orderBonusThreshold: 15,
@@ -342,14 +342,14 @@ export const DRIVE = {
 };
 
 // ------------------------------ 天气 ---------------------------------------
-export const WEATHERS = {
+export let WEATHERS = {
   sunny: { id: 'sunny', name: '晴天', short: '订单 +10%', desc: '今天阳光很好，订单金币 +10%。' },
   rainy: { id: 'rainy', name: '雨天', short: '生长加速 · 稀有鱼↑', desc: '今晚作物和鱼塘额外生长 1 天；钓鱼时稀有鱼概率提升。' },
   windy: { id: 'windy', name: '微风', short: '远征金币 +25%', desc: '风从后山吹来，远征带回的金币 +25%。' },
 };
 
 // ------------------------------ 每日任务 / 签到 -----------------------------
-export const DAILY_TASKS = [
+export let DAILY_TASKS = [
   { id: 'harvest', name: '收获 4 次作物', target: 4, coins: 25, xp: 10 },
   { id: 'water', name: '给 3 块地浇水', target: 3, coins: 15, xp: 5 },
   { id: 'order', name: '交付 1 个订单', target: 1, coins: 30, xp: 15 },
@@ -357,7 +357,7 @@ export const DAILY_TASKS = [
   { id: 'expedition', name: '后山远征 1 次', target: 1, coins: 25, xp: 15 },
 ];
 
-export const SIGN_IN_REWARDS = [
+export let SIGN_IN_REWARDS = [
   { coins: 20 }, { coins: 30 }, { coins: 40, feed: 1 }, { coins: 50 },
   { coins: 60 }, { coins: 80, feed: 2 }, { coins: 120 },
 ];
@@ -507,7 +507,7 @@ export const SAFETY_NET_THRESHOLD = 20;
 export const SAFETY_NET_COINS = 30;
 
 // ------------------------------ 文案 ---------------------------------------
-export const STORY = {
+export let STORY = {
   challenge: [
     '爷爷走了，留给你溪桥村的一小块田、一口鱼塘，还有一封旧信。',
     '信里说：信用社的创业贷还剩 3000 金币，分三期还——第 7 天 500、第 14 天 1000、第 21 天 1500。',
@@ -521,7 +521,7 @@ export const STORY = {
   ],
 };
 
-export const TIPS = [
+export let TIPS = [
   '点击空地播种，点成熟作物收获；睡觉进入第二天。',
   '交订单比直接卖划算，记得每天看看订单板。',
   '鱼塘放鱼苗，睡觉长大；去钓鱼记得带饵料。',
@@ -556,7 +556,7 @@ export const NPC_DEFS = {
 };
 
 // 行商老赵的每日特供池（每天按日期种子抽出 3 个）
-export const MERCHANT_STOCK = [
+export let MERCHANT_STOCK = [
   { id: 'seed_strawberry', kind: 'seed', refId: 'strawberry', name: '草莓种子 ×2', qty: 2, price: 100, base: 120, limit: 2, desc: '当季好苗，比种子铺便宜一点。' },
   { id: 'seed_pumpkin', kind: 'seed', refId: 'pumpkin', name: '南瓜种子 ×1', qty: 1, price: 112, base: 130, limit: 2, desc: '老赵从邻镇捎来的大瓜种。' },
   { id: 'seed_wheat', kind: 'seed', refId: 'wheat', name: '小麦种子 ×2', qty: 2, price: 42, base: 50, limit: 2, desc: '磨面粉、做玉米饵都用得上。' },
@@ -681,7 +681,27 @@ export const ELECTRO = {
 };
 
 // ------------------------------ 游戏公告 / 版本更新记录 ------------------------
-export const CHANGELOG = [
+export let CHANGELOG = [
+  {
+    version: '2.10.0', date: '2026-12-21', title: '像素 UI 全面接入 · 新主界面 · 面板/弹窗统一皮肤',
+    items: [
+      '正式版接入 ui-kit 像素风皮肤：面板 / 按钮 / 标签 / 进度条 / 抽屉 / 对话框统一为木框 + 奶油纸 + 切角硬边像素风。',
+      '主界面全新 HUD：左上等级圆章 + 日期节气天气 + 经验条，右上金币木牌 + 方形设置钮，第二行纸签，第三行提示签 + 4 个木牌快捷图标（订单可交付时带角标）。',
+      '标题页改为木牌标题 + 像素大按钮；焦点气泡与摇杆/互动键重画为像素质感。',
+      '农田总览 / 公告栏 / 仓库 / 农机店 / 设置 / 图鉴 / 银行 / 播种 / 鱼塘等面板细节对齐新皮肤；设置项增加像素图标，图鉴分组增加图标与收集进度标签。',
+      '可用 ?ui=classic 回退旧皮肤对比；?debug=scene&scene=<面板> 可直接打开任意面板做验收。',
+    ],
+  },
+  {
+    version: '2.9.0', date: '2026-12-21', title: '真实 BGM · 音色试听台「溪桥乐坊」· 内容平台',
+    items: [
+      '背景音乐从「WebAudio 合成」升级为 4 首真实循环 BGM：标题 / 村庄 / 棋牌室 / 公路驾驶（本地 ACE-Step 1.5 生成，循环裁剪 + 响度归一 + 96kbps 立体声 mp3，共 1.7MB）。',
+      'BGM 改为优先播放真实音频（WebAudio 解码循环），文件缺失 / 超时自动回退到程序化合成；同时修复了合成 BGM 的旋律调度 bug（此前多小节旋律会叠到同一拍）。',
+      '设置新增「音乐音量」（轻 / 标准 / 响），并去掉每次保存都会重置音量的问题。',
+      '新增「溪桥乐坊」音色试听台（music-lab/）：六件民族乐器音色（古筝/竹笛/琵琶/二胡/葫芦丝/木鱼）键盘弹奏、音阶选择、演示旋律，以及四首 BGM 在线试听；局域网可给室友打开。',
+      '内容平台（v2.8）：公告 / 提示 / 任务 / 天气 / 货单等外置到可校验的内容包，带管理后台与三种发布方式。',
+    ],
+  },
   {
     version: '2.7.1', date: '2026-12-17', title: '长屏全屏 · 切后台停音乐',
     items: [
@@ -758,3 +778,94 @@ export const CHANGELOG = [
     ],
   },
 ];
+
+// ------------------------------ 可远程维护的内容包（v2.8 内容平台） ----------------
+// 默认置顶公告（公告栏顶部显示；由后台/内容包开启）
+export const NOTICE = {
+  enabled: false,
+  kind: 'info', // info | event | warning
+  title: '',
+  body: '',
+  date: '',
+};
+
+function cloneJson(v) {
+  return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+}
+
+/** 生成当前代码内置的默认内容包（导出 config/content.json 与校验用） */
+export function buildDefaultContent() {
+  return {
+    schemaVersion: 1,
+    contentVersion: `${GAME.version}-builtin`,
+    updatedAt: '2026-12-21T00:00:00.000Z',
+    changelog: cloneJson(CHANGELOG),
+    notice: cloneJson(NOTICE),
+    tips: cloneJson(TIPS),
+    story: cloneJson(STORY),
+    dailyTasks: cloneJson(DAILY_TASKS),
+    signInRewards: cloneJson(SIGN_IN_REWARDS),
+    weathers: cloneJson(WEATHERS),
+    solarTerms: cloneJson(SOLAR_TERMS),
+    villageRep: {
+      orderGain: VILLAGE_REP.orderGain,
+      deliveryGain: VILLAGE_REP.deliveryGain,
+      orderBonusThreshold: VILLAGE_REP.orderBonusThreshold,
+      orderBonusRate: VILLAGE_REP.orderBonusRate,
+      titles: cloneJson(VILLAGE_REP.titles),
+    },
+    merchantStock: cloneJson(MERCHANT_STOCK),
+    game: {
+      title: GAME.title,
+      subtitle: GAME.subtitle,
+      startCoins: GAME.startCoins,
+      dailyExpeditions: GAME.dailyExpeditions,
+      dailyWheelSpins: GAME.dailyWheelSpins,
+      fishPerPondHarvest: GAME.fishPerPondHarvest,
+    },
+  };
+}
+
+/**
+ * 把内容包应用到 data.js 的运行时绑定（ES module live binding，所有 importer 立即生效）。
+ * 只接受已知字段；未知字段忽略。版本号/存档 key 等代码级常量不允许被内容包覆盖。
+ */
+export function applyContent(content) {
+  if (!content || typeof content !== 'object') return false;
+  if (Array.isArray(content.changelog) && content.changelog.length) CHANGELOG = cloneJson(content.changelog);
+  if (content.notice && typeof content.notice === 'object') {
+    NOTICE.enabled = content.notice.enabled === true;
+    NOTICE.kind = ['info', 'event', 'warning'].includes(content.notice.kind) ? content.notice.kind : 'info';
+    NOTICE.title = String(content.notice.title || '');
+    NOTICE.body = String(content.notice.body || '');
+    NOTICE.date = String(content.notice.date || '');
+  }
+  if (Array.isArray(content.tips)) TIPS = cloneJson(content.tips);
+  if (content.story && typeof content.story === 'object') {
+    if (Array.isArray(content.story.challenge)) STORY.challenge = cloneJson(content.story.challenge);
+    if (Array.isArray(content.story.cozy)) STORY.cozy = cloneJson(content.story.cozy);
+  }
+  if (Array.isArray(content.dailyTasks) && content.dailyTasks.length) DAILY_TASKS = cloneJson(content.dailyTasks);
+  if (Array.isArray(content.signInRewards) && content.signInRewards.length) SIGN_IN_REWARDS = cloneJson(content.signInRewards);
+  if (content.weathers && typeof content.weathers === 'object') WEATHERS = cloneJson(content.weathers);
+  if (Array.isArray(content.solarTerms) && content.solarTerms.length) SOLAR_TERMS = cloneJson(content.solarTerms);
+  if (content.villageRep && typeof content.villageRep === 'object') {
+    const vr = content.villageRep;
+    if (Number.isFinite(vr.orderGain)) VILLAGE_REP.orderGain = vr.orderGain;
+    if (Number.isFinite(vr.deliveryGain)) VILLAGE_REP.deliveryGain = vr.deliveryGain;
+    if (Number.isFinite(vr.orderBonusThreshold)) VILLAGE_REP.orderBonusThreshold = vr.orderBonusThreshold;
+    if (Number.isFinite(vr.orderBonusRate)) VILLAGE_REP.orderBonusRate = vr.orderBonusRate;
+    if (Array.isArray(vr.titles) && vr.titles.length) VILLAGE_REP.titles = cloneJson(vr.titles);
+  }
+  if (Array.isArray(content.merchantStock)) MERCHANT_STOCK = cloneJson(content.merchantStock);
+  if (content.game && typeof content.game === 'object') {
+    const g = content.game;
+    if (typeof g.title === 'string' && g.title.trim()) GAME.title = g.title.trim();
+    if (typeof g.subtitle === 'string' && g.subtitle.trim()) GAME.subtitle = g.subtitle.trim();
+    if (Number.isFinite(g.startCoins)) GAME.startCoins = g.startCoins;
+    if (Number.isFinite(g.dailyExpeditions)) GAME.dailyExpeditions = g.dailyExpeditions;
+    if (Number.isFinite(g.dailyWheelSpins)) GAME.dailyWheelSpins = g.dailyWheelSpins;
+    if (Number.isFinite(g.fishPerPondHarvest)) GAME.fishPerPondHarvest = g.fishPerPondHarvest;
+  }
+  return true;
+}

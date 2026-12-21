@@ -1,7 +1,9 @@
 // ---------------------------------------------------------------------------
 // 溪桥小农庄 v2 · 应用主体：标题、可操控村庄、HUD、摇杆/交互、弹窗栈
 // ---------------------------------------------------------------------------
-import { Framework, W, H, C, FONT_PIXEL } from './framework.js';
+import { Framework, W, H, C, FONT_PIXEL, UI_MODE } from './framework.js';
+import * as Kit from '../../ui-kit/src/index.js';
+import * as HudPixel from './hud_pixel.js';
 import { Sfx } from './audio.js';
 import { drawSprite, FISH_VISUAL, fishOverride } from './sprites.js';
 import {
@@ -29,6 +31,7 @@ import * as GunUI from './gunfight.js';
 import * as ElectroUI from './electro.js';
 import { getActiveNpcs } from '../core/npcs.js';
 import * as NetCore from '../core/nets.js';
+import { track, updateSnapshot, flushTelemetry } from '../core/telemetry.js';
 
 const easeOutCubic = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -39,6 +42,9 @@ export class App extends Framework {
     super(canvas);
     this.sfx = new Sfx();
     this.clickHook = () => this.sfx.play('click');
+    this._unlockAudio = () => this.sfx.unlock();
+    window.addEventListener('pointerdown', this._unlockAudio, { passive: true });
+    window.addEventListener('keydown', this._unlockAudio, { passive: true });
     this.world = buildWorld();
     this.state = null;
     this.saved = loadGame();
@@ -90,8 +96,11 @@ export class App extends Framework {
     if (!this.state) return;
     this.sfx.enabled = this.state.settings?.sfx !== false;
     this.sfx.setBgmEnabled(this.state.settings?.bgm !== false);
+    const vol = Number(this.state.settings?.bgmVolume);
+    if (Number.isFinite(vol)) this.sfx.setBgmVolume(vol);
     saveGame(this.state);
     this.saved = this.state;
+    updateSnapshot(this.state);
   }
 
   /** 查线上 version.json，有新版时 toast 提示（同版本只提示一次，失败静默） */
@@ -154,6 +163,7 @@ export class App extends Framework {
     if (result?.challengeCompleted && this.state.mode === 'challenge') {
       if (!this.state.flags.victoryShown) {
         this.state.flags.victoryShown = true;
+        track('challenge_win', { day: this.state.day });
         this.save();
         this.sfx.play('bigwin');
         this.confetti(W / 2, 260, 64);
@@ -176,6 +186,7 @@ export class App extends Framework {
 
   startNew(mode) {
     this.state = newGame(mode);
+    track('game_start', { mode });
     this.screen = 'game';
     this.modals = [];
     this.scrollOffsets = {};
@@ -204,7 +215,11 @@ export class App extends Framework {
     this.joy.active = false;
     this.centerCamera(true);
     this.sfx.enabled = this.state.settings?.sfx !== false;
+    this.sfx.setBgmEnabled(this.state.settings?.bgm !== false);
+    this.sfx.setBgmVolume(this.state.settings?.bgmVolume ?? 0.45);
     this.sfx.play('open');
+    track('session_resume', { day: this.state.day, mode: this.state.mode });
+    updateSnapshot(this.state);
     const unseenVersion = this.state.flags?.seenVersion !== GAME.version;
     if (this.state.flags?.gameOver) this.openModal({ type: 'gameover', reason: 'continue' });
     else if (!this.state.flags?.guideSeen) {
@@ -560,6 +575,7 @@ export class App extends Framework {
     if (plot.growth >= crop.days) {
       const res = A.harvestPlot(s, plot.id);
       if (!this.handleResult(res)) return;
+      track('harvest', { crop: plot.cropId, qty: res.qty });
       this.sfx.play('harvest');
       this.floatWorld(rect.cx, rect.cy - 26, `+${res.qty} ${crop.name}`, { color: '#FFF4DC', size: 19 });
       this.burstWorld(rect.cx, rect.cy, '#8cc084', 10);
@@ -571,6 +587,7 @@ export class App extends Framework {
     } else if (!plot.watered) {
       const res = A.waterPlot(s, plot.id);
       if (!this.handleResult(res)) return;
+      track('water', { plot: plot.id });
       this.sfx.play('water');
       this.floatWorld(rect.cx, rect.cy - 20, '浇水 ✓', { color: '#c9eef6', size: 16 });
       this.burstWorld(rect.cx, rect.cy, '#74bcc7', 6, { up: 10, speed: 50 });
@@ -680,6 +697,8 @@ export class App extends Framework {
     this.path = null;
     this.pendingInteract = null;
     this.save();
+    track('day_advance', { day: res.newDay, weather: s.weather, mode: s.mode });
+    flushTelemetry(false);
     this.sfx.play('open');
     const w = res.weatherInfo;
     this.toastMsg(`第 ${res.newDay} 天 · ${getSolarTerm(s).name} · ${w.name}`, 'success');
@@ -734,6 +753,13 @@ export class App extends Framework {
   }
 
   sheet(modal, opts, drawBody) {
+    if (UI_MODE === 'pixel') {
+      const top = opts.top ?? 80;
+      this._sheet = { y: top, bodyY: top + 62, bodyH: H - (top + 62) - 10, ease: 1 };
+      Kit.sheet(this, modal, opts, drawBody);
+      this._sheet = null;
+      return;
+    }
     const ctx = this.ctx;
     const anim = modal._anim ?? 1;
     const ease = easeOutCubic(anim);
@@ -774,6 +800,10 @@ export class App extends Framework {
   }
 
   dialog(modal, opts, drawBody) {
+    if (UI_MODE === 'pixel') {
+      Kit.dialog(this, modal, opts, drawBody);
+      return;
+    }
     const ctx = this.ctx;
     const anim = modal._anim ?? 1;
     const ease = easeOutCubic(anim);
@@ -851,6 +881,7 @@ export class App extends Framework {
 
   // ------------------------------ 标题绘制 -----------------------------------
   drawTitle() {
+    if (UI_MODE === 'pixel') { HudPixel.drawTitlePixel(this); return; }
     const prevState = this.state;
     this.state = this.titleState;
     this.playerMoving = false;
@@ -909,6 +940,7 @@ export class App extends Framework {
 
   // ------------------------------ HUD 与操作控件 -------------------------------
   drawHud() {
+    if (UI_MODE === 'pixel') { HudPixel.drawHudPixel(this); return; }
     const s = this.state;
     const ctx = this.ctx;
     const lvl = getLevelInfo(s);
@@ -999,6 +1031,7 @@ export class App extends Framework {
   }
 
   drawFocusBubble() {
+    if (UI_MODE === 'pixel') { HudPixel.drawFocusBubblePixel(this); return; }
     if (!this.focus || this.topModal()) return;
     const f = this.focus;
     const sx = Math.round(f.bx - this.cam.x);
@@ -1029,6 +1062,7 @@ export class App extends Framework {
   }
 
   drawControls() {
+    if (UI_MODE === 'pixel') { HudPixel.drawControlsPixel(this); return; }
     const ctx = this.ctx;
     const cfg = this.controlCfg();
     const sc = cfg.scale;

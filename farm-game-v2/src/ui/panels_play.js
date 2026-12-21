@@ -12,6 +12,7 @@ import {
   FISHING_DEPTHS, FISH_PATTERN_LABEL, VILLAGE_REP,
 } from '../core/data.js';
 import { getActiveCompanion, getNextUnpaidInstallment, pondSlots, getLevelInfo } from '../core/state.js';
+import { track } from '../core/telemetry.js';
 
 const TAU = Math.PI * 2;
 
@@ -1497,6 +1498,7 @@ function finishReel(app, modal, success) {
   if (success) {
     const res = A.completeFishing(s, modal.cast.fishId, { perfect: !modal.missed });
     if (!res.ok) { failFishing(app, modal, res.msg); return; }
+    track('fish_catch', { fish: modal.cast.fishId, perfect: !modal.missed });
     app.handleResult(res, { silentError: true });
     modal.caught = res;
     modal.phase = 'caught';

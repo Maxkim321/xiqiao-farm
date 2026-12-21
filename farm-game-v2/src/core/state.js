@@ -312,6 +312,7 @@ export function newGame(mode = 'challenge') {
       sfx: true,
       safeMode: true,
       bgm: true,
+      bgmVolume: 0.45,      // 0.25 轻 / 0.45 标准 / 0.65 响
       joyMode: 'dynamic',   // dynamic = 跟随手指（王者荣耀式）；fixed = 固定角落
       controlScale: 1,      // 0.86 小 / 1 标准 / 1.16 大
       mirrorControls: false, // true = 摇杆换到右侧、互动键换到左侧（左撇子）
@@ -443,6 +444,10 @@ export function migrateState(state) {
   state.settings ||= { sfx: true, safeMode: true, bgm: true };
   state.settings.safeMode = state.settings.safeMode !== false;
   state.settings.bgm = state.settings.bgm !== false;
+  {
+    const bv = Number(state.settings.bgmVolume);
+    state.settings.bgmVolume = (bv === 0.25 || bv === 0.45 || bv === 0.65) ? bv : 0.45;
+  }
   state.settings.joyMode = state.settings.joyMode === 'fixed' ? 'fixed' : 'dynamic';
   {
     const cs = Number(state.settings.controlScale);

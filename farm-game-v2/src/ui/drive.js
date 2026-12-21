@@ -5,6 +5,7 @@
 // 逻辑结算复用 core/actions.js 的 buildDriveRoute / completeDeliveryRun
 // ---------------------------------------------------------------------------
 import { C, W, H, FONT_PIXEL } from './framework.js';
+import { track } from '../core/telemetry.js';
 import { drawSprite } from './sprites.js';
 import * as A from '../core/actions.js';
 import { DRIVE, ITEMS, DESTINATIONS } from '../core/data.js';
@@ -233,7 +234,7 @@ function finishDrive(app, modal, dr) {
   const res = A.completeDeliveryRun(s, {
     condition: dr.condition, timeRatio, clean, hits: dr.hits,
   });
-  if (res.ok) app.handleResult(res);
+  if (res.ok) { track('delivery_done', { coins: res.coins, clean: !!res.clean, hits: dr.hits }); app.handleResult(res); }
   dr.result = res.ok ? res : { ok: false, msg: res.msg };
   dr.phase = 'result';
   dr.endT = 0;

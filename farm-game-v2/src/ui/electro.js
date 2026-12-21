@@ -5,6 +5,7 @@
 // 逻辑结算在 core/nets.js：beginElectro（扣电瓶）/ finishElectro（渔获入仓或落水惩罚）
 // ---------------------------------------------------------------------------
 import { C, W, H, FONT_PIXEL } from './framework.js';
+import { track } from '../core/telemetry.js';
 import { drawFish } from './sprites.js';
 import * as NetCore from '../core/nets.js';
 import { FISH, ELECTRO } from '../core/data.js';
@@ -116,6 +117,7 @@ function failSession(app, modal, run, reason) {
   run.shocking = false;
   run.holdShock = false;
   const res = NetCore.finishElectro(app.state, { disaster: true });
+  track('electro_disaster', { reason: reason || 'unknown' });
   run.result = res.ok ? res : { disaster: true, coinsLost: 0, repLost: 0, batteriesLost: 0 };
   app.sfx.play('lose');
   run.shake = 0.4;
@@ -129,6 +131,7 @@ function endSession(app, modal, run, retreated = false) {
   run.holdShock = false;
   const res = NetCore.finishElectro(app.state, { catches: run.caught.slice() });
   if (res.ok) {
+    track('electro_finish', { total: res.total || 0, retreated: !!retreated });
     run.result = res;
     app.handleResult(res);
     if (res.xpInfo?.leveledUp) app.onLevelUp(res.xpInfo);

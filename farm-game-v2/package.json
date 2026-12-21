@@ -1,6 +1,6 @@
 {
   "name": "xiqiao-farm-v2",
-  "version": "2.7.0",
+  "version": "2.10.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,11 @@
   "scripts": {
     "serve": "python -m http.server 5174",
     "test": "node scripts/smoke_v2.mjs",
+    "test:content": "node scripts/test_content.mjs",
+    "test:kit": "node ui-kit/test.mjs",
     "sim": "node scripts/sim.mjs",
+    "content:export": "node scripts/export_content.mjs",
+    "content:server": "node scripts/content_server.mjs",
     "fonts": "python scripts/subset_fonts.py"
   }
 }

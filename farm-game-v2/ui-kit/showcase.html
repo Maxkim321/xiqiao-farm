@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>溪桥 ui-kit · 像素风 Canvas UI 组件库</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    html, body { overflow: hidden; }
+    #stage { align-items: stretch; justify-content: flex-start; gap: 0; background: #14261f; }
+    .preview-wrap {
+      position: relative; flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+      padding: 12px; min-width: 0;
+    }
+    #game {
+      max-height: calc(100vh - 24px); width: auto; height: auto; aspect-ratio: 480 / 854;
+      max-width: 100%;
+    }
+    .console {
+      flex: 1 1 320px; max-width: 380px; min-width: 280px; height: 100vh; overflow-y: auto;
+      background: #1d2a24; color: #e9e2d0; padding: 14px 16px 40px;
+      font-family: "WenKai", "Fusion12", "PingFang SC", sans-serif; font-size: 13px;
+      border-left: 1px solid rgba(255, 246, 229, 0.1);
+    }
+    .console h1 { font-size: 16px; margin: 0 0 4px; color: #f5c542; font-family: "Fusion12", monospace; letter-spacing: 1px; }
+    .console p.sub { margin: 0 0 12px; color: #9fb09a; font-size: 12px; line-height: 1.5; }
+    .console h2 { font-size: 13px; margin: 16px 0 8px; color: #cfe3c2; border-left: 3px solid #e8843c; padding-left: 8px; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .preset-btn, .mini-btn {
+      border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-family: inherit; font-size: 12px;
+      background: rgba(255, 246, 229, 0.1); color: #fff4dc;
+    }
+    .preset-btn.on { background: #e5b85c; color: #3b2614; font-weight: 700; }
+    .mini-btn { background: #5e9440; }
+    .token-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+    .token-item { display: flex; align-items: center; gap: 6px; background: rgba(255, 246, 229, 0.05); border-radius: 7px; padding: 4px 6px; }
+    .token-item input[type=color] { width: 26px; height: 22px; padding: 0; border: 1px solid rgba(255,246,229,0.25); border-radius: 4px; background: none; cursor: pointer; }
+    .token-item span { font-size: 11.5px; color: #d9d2bf; }
+    .token-item code { margin-left: auto; font-size: 10px; color: #8fa08a; font-family: Consolas, monospace; }
+    textarea#jsonOut {
+      width: 100%; height: 92px; margin-top: 6px; resize: vertical; border-radius: 8px; padding: 8px;
+      background: #121b17; color: #bfe3c6; border: 1px solid rgba(255,246,229,0.14);
+      font-family: Consolas, monospace; font-size: 10.5px; line-height: 1.45;
+    }
+    .hint { color: #8fa08a; font-size: 11px; margin-top: 4px; line-height: 1.5; }
+    .console-toggle { display: none; }
+    @media (max-width: 720px) {
+      #stage { flex-direction: column; overflow-y: auto; }
+      .preview-wrap { padding: 8px; }
+      #game { max-height: 62vh; }
+      .console { max-width: none; width: 100%; height: auto; border-left: 0; border-top: 1px solid rgba(255,246,229,0.1); }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div class="preview-wrap">
+      <canvas id="game" width="960" height="1708" aria-label="溪桥 ui-kit 组件展示"></canvas>
+    </div>
+    <aside class="console" id="console">
+      <h1>xiqiao-ui-kit</h1>
+      <p class="sub">像素风 Canvas UI 组件库 · 零依赖<br />左侧为组件实时预览，这里可以切换主题、调整 token 并导出 JSON。</p>
+
+      <h2>主题预设</h2>
+      <div class="row" id="presetRow"></div>
+
+      <h2>Token 调色台</h2>
+      <div class="token-grid" id="tokenGrid"></div>
+
+      <h2>导出主题</h2>
+      <div class="row">
+        <button class="mini-btn" id="copyBtn">复制 JSON</button>
+        <button class="mini-btn" id="resetBtn" style="background:#7d6244">恢复默认</button>
+      </div>
+      <textarea id="jsonOut" readonly></textarea>
+      <div class="hint">在项目里：<code>setTheme(JSON.parse(...))</code> 即可应用；或改 <code>ui-kit/src/tokens.js</code> 里的 <code>DEFAULT_THEME</code>。</div>
+    </aside>
+  </div>
+  <script type="module" src="./showcase.js"></script>
+</body>
+</html>

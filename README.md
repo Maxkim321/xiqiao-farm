@@ -45,7 +45,7 @@
 
 「溪桥小农庄」是一个从「种田 + 还贷」出发、逐步长出来的休闲经营小游戏。爷爷留下 6 块田、一口鱼塘和一张 **3000 金币的创业贷**（第 7/14/21 天分三期还 500/1000/1500）；还清之后不是结束，而是**长期经营的开始**：开垦南坡新田、买农机、换货车、冲五星庄园评级。
 
-它同时也是一个**个人独立完成、从调研 → 设计 → 实现 → 数值验证 → 试玩反馈迭代**的完整项目：仓库里保留了最初的设计调研文档、迭代至今的代码（v1 原型 → v2.7）和一套包含 392 项断言、不依赖浏览器的核心逻辑测试 + 数值模拟器。
+它同时也是一个**个人独立完成、从调研 → 设计 → 实现 → 数值验证 → 试玩反馈迭代**的完整项目：仓库里保留了最初的设计调研文档、迭代至今的代码（v1 原型 → v2.9）和一套包含 394 项断言、不依赖浏览器的核心逻辑测试 + 数值模拟器。
 
 **为了面试/展示，这个项目最值得聊的几点：**
 
@@ -343,7 +343,13 @@ node scripts/smoke_v2.mjs
 # 3. 数值模拟：300 局「只种田不押注」的 21 天承包挑战
 node scripts/sim.mjs
 
-# 4. 文案改动后重新子集化字体（需要 fonts_src/，见下）
+# 4. 内容管理后台 + 参考后端（编辑公告/任务/天气/货单，一键发布）
+cd farm-game-v2
+node scripts/content_server.mjs --port 8787
+# 后台 http://127.0.0.1:8787/admin/admin.html  游戏 http://127.0.0.1:8787/
+node scripts/test_content.mjs
+
+# 5. 文案改动后重新子集化字体（需要 fonts_src/，见下）
 python scripts/subset_fonts.py
 ```
 
@@ -372,7 +378,7 @@ python scripts/subset_fonts.py
 ┌────────────────────────────── 浏览器 / 未来 wx.* 适配层 ──────────────────────────────┐
 │  index.html + style.css（@font-face）                                                  │
 │      │                                                                                 │
-│  src/main.js  等字体加载完 → new App(canvas).start()                                   │
+│  src/main.js  等字体 → 拉取内容包 config/content.json（失败回退内置默认）→ new App()      │
 │      │                                                                                 │
 │  src/ui/   ── 表现层（Canvas 2D / Pointer Events / WebAudio）                          │
 │    app.js          主循环、标题、世界输入、HUD、弹窗栈、场景 BGM 切换                   │
@@ -384,10 +390,12 @@ python scripts/subset_fonts.py
 │    gunfight.js     ★ 村口枪战（黄昏掩体射击：点敌人/躲避/换弹/结算，update/draw）        │
 │    npc_panels.js   ★ 行商 / 鱼群转盘 / 黑市（含军火） / 讨债人 弹窗与转盘动画             │
 │    framework.js    自研 UI 框架：面板/按钮/滚动/命中区/多指/自动折行 Toast/粒子          │
+│  ui-kit/          ★ 像素风 Canvas UI 组件库（tokens / 12 类组件 / 像素图标 / showcase 主题台）│
 │    sprites.js      像素 ASCII 精灵与调色；audio.js WebAudio 音效 + 程序化 BGM           │
 │      │  只调用纯函数动作，读写 state                                                   │
 │  src/core/ ── 核心逻辑层（纯 JS，无 DOM / Canvas / wx 依赖，Node 可直接跑）              │
 │    data.js        所有内容与数值配置（作物/鱼/农机/车辆/NPC/黑市/概率/等级/贷款…）        │
+│    content.js     ★ v2.8 内容平台：内容包 schema 校验 / 归一化 / 差异 / 草稿 / 加载降级     │
 │    state.js       newGame / 存档迁移 / 派生计算（订单、送货单、庄园评级…）               │
 │    actions.js     动作：种植/一键农活/加工/送货/驾驶结算/钓鱼/棋牌/贷款/过夜…            │
 │    cards.js       扑克牌、21 点手牌、百家乐发牌（第三张牌规则）、骰宝判定               │
@@ -494,12 +502,15 @@ python scripts/subset_fonts.py
 | **v2.4** | `farm-game-v2/` | 世界南扩 44×48：出村口过木桥真正出村到「村外野集」，黑市/摊位/文案迁到村外，河水不可涉水；后山实操手感重做（朝摇杆方向翻滚/无方向自动远离敌人、无敌帧 + 残影 + 冷却环 +「闪开！」、按下即触发 + 输入缓冲 + 按住连挥 + 辅助瞄准、前摇/击退调校） |
 | **v2.5** | `farm-game-v2/` | 修复鱼塘交互点缺失（钓鱼可正常触发，木栈道「点 鱼塘」）；去掉手机端「按 A」提示，统一「点」气泡 / 互动键；王者荣耀式跟随手指动态摇杆（移动区任意位置按下 360° 拖动）+ 设置：跟随手指 / 固定摇杆、按键大小（小 / 标准 / 大）、左右镜像布局（村庄 + 后山实操通用） |
 | **v2.6** | `farm-game-v2/` | 钓鱼取消每日次数限制；2.5D 岸钓场景 + 1–3 次假口轻点/假晃 + 真口猛沉水花感叹号；河边 3 处地笼（空笼/蚯蚓/玉米/虾米，次日收网）；黑市违禁电鱼机 + 电瓶（v2.7 重做为实操小游戏）；公告栏「游戏公告」+ 版本历史 + 旧档更新自动提示 |
-| **v2.7（当前）** | `farm-game-v2/` | 电鱼重做为亲手操作的「下河电鱼」小游戏：左右走位、按住通电、松手泄放触电负荷（电场随负荷变大，满 100 触电落水）；鱼在电场里电够时间才入篓；7/13/19 秒急流预警须退回安全石，否则被河水冲走；限时 22 秒可随时收手，正常上岸渔获入仓 / 翻车掉 30% 金币 + 村誉 −3 + 剩余电瓶；`ui/electro.js` + `beginElectro/finishElectro` |
+| **v2.10（当前）** | `farm-game-v2/` | 正式版全面接入 `ui-kit` 像素风皮肤：`framework.js` 的 `panel/button/pill/progressBar/roundButton/sheet/dialog/Toast` 在像素模式下路由到 ui-kit（`?ui=classic` 可回退旧皮肤）；`hud_pixel.js` 重做标题页 / 主界面 HUD（等级圆章+日期节气天气+经验条 / 金币木牌+方形设置钮 / 纸签 / 4 个木牌快捷图标+订单角标 / 提示签）/ 焦点气泡 / 像素摇杆与互动键；农田总览、公告栏、仓库、农机店、设置、图鉴、银行、播种、鱼塘等面板细节对齐新皮肤；`main.js` 新增 `?debug=scene&scene=<面板>` 验收钩子；版本号 2.10.0 + 游戏公告 v2.10.0 |
+| **v2.8** | `farm-game-v2/` | 工程架构升级：**内容平台**（`config/content.json` 内容包 + `core/content.js` 校验/加载/降级 + `data.js` live binding 热应用 + `admin/` 内容管理后台 + 三种发布适配器 static/server/GitHub + `scripts/content_server.mjs` 零依赖参考后端 + 公告栏置顶公告）；**像素 UI 组件库 `ui-kit/`**（设计令牌/换肤、面板/按钮/木牌/标签/进度条/开关/抽屉/对话框/Toast、20+ 像素图标、showcase 主题控制台、Node 测试 3421 断言）；`ui-demo/` 新像素主界面场景 Demo；CI 增加内容平台与 ui-kit 测试 |
+| **v2.7** | `farm-game-v2/` | 电鱼重做为亲手操作的「下河电鱼」小游戏：左右走位、按住通电、松手泄放触电负荷（电场随负荷变大，满 100 触电落水）；鱼在电场里电够时间才入篓；7/13/19 秒急流预警须退回安全石，否则被河水冲走；限时 22 秒可随时收手，正常上岸渔获入仓 / 翻车掉 30% 金币 + 村誉 −3 + 剩余电瓶；`ui/electro.js` + `beginElectro/finishElectro` |
 
 文档：
 
 - [docs/悠闲农场小游戏_调研与设计文档.md](docs/悠闲农场小游戏_调研与设计文档.md)：可行性、微信小游戏发布流程与合规、UI/数值/玩法、盈利方式、外部押注游戏研究、v1 实施记录。
 - [docs/v2重设计方案.md](docs/v2重设计方案.md)：v1 诊断、TapTap 2.5D 操控游戏调研、2.5D 方案对比、钓鱼与棋牌重设计、字体/UI 规格、v2.0 / v2.1 / v2.2 / v2.3 / v2.4 / v2.5 / v2.6 / v2.7 实施记录。
+- [docs/内容平台架构.md](docs/内容平台架构.md)：v2.8 内容平台（内容包 schema、后台管理台、发布适配器、参考后端、部署路径与扩展方式）。
 - [farm-game-v2/README.md](farm-game-v2/README.md)：v2.7 的详细玩法、调参入口与开发笔记。
 - [docs/screenshots/](docs/screenshots/)：README 所用的全部实测截图。
 
@@ -525,16 +536,23 @@ python scripts/subset_fonts.py
 │  ├─ v2重设计方案.md
 │  └─ screenshots/               README 展示截图（600×1068）
 ├─ farm-game/                    v0.9 初版原型（保留作迭代对照）
-└─ farm-game-v2/                 v2.7 主项目
+└─ farm-game-v2/                 v2.8 主项目
    ├─ index.html / style.css
-   ├─ package.json               serve / test / sim / fonts 脚本
+   ├─ package.json               serve / test / test:content / test:kit / sim / content:export / content:server / fonts 脚本
    ├─ public/fonts/              子集化 woff2 + OFL 许可
+   ├─ config/content.json        ★ 内容包（公告/置顶公告/提示/任务/签到/天气/节气/村誉/货单/基础配置）
+   ├─ admin/                     ★ 内容管理后台（admin.html / admin.js / admin.css / publishers.js）
+   ├─ ui-kit/                    ★ 像素风 Canvas UI 组件库（src/ · showcase.html · test.mjs · README.md）
+   ├─ ui-demo/                   像素主界面场景 Demo（不参与正式构建，不影响存档）
    ├─ src/
    │  ├─ main.js
-   │  ├─ core/                   data.js · state.js · actions.js · cards.js · npcs.js · hill.js · gunfight.js · nets.js · loot.js · ledger.js · rng.js
+   │  ├─ core/                   data.js · content.js · state.js · actions.js · cards.js · npcs.js · hill.js · gunfight.js · nets.js · loot.js · ledger.js · rng.js
    │  └─ ui/                     app.js · world.js · drive.js · hill.js · gunfight.js · electro.js · npc_panels.js · framework.js · sprites.js · audio.js · panels_core.js · panels_play.js
    └─ scripts/
       ├─ smoke_v2.mjs            392 项核心逻辑断言
+      ├─ test_content.mjs        ★ 61 项内容平台断言（schema/live binding/降级/发布适配器/参考后端）
+      ├─ content_server.mjs      ★ 零依赖参考后端（GET/PUT /api/content + 静态托管）
+      ├─ export_content.mjs      ★ 从 data.js 生成默认 config/content.json
       ├─ sim.mjs                 300 局 21 天挑战模拟
       └─ subset_fonts.py         扫描源码字符并子集化字体
 ```
@@ -550,7 +568,8 @@ python scripts/subset_fonts.py
 | 棋牌规则与赔率 | `data.js` → `BLACKJACK`、`SICBO_BETS`、`BACCARAT_BETS`；逻辑在 `actions.js` 的 `bj*/sicbo*/bacStart` 与 `cards.js` |
 | 钓鱼难度与鱼种权重 | `data.js` → `FISH`、`BAITS`、`FISHING_DEPTHS`、`FISH_DIFFICULTY`；收线手感在 `panels_play.js` → `updateFishing` |
 | 地图 / 建筑 / 装饰 / 新田坐标 | `src/ui/world.js` → `buildWorld()`、`getPlotRect()`（44×48 含河南岸村外野集）、`NPC_SPOTS`（村外野集/黑市站位） |
-| 字体 / 色板 / 按钮风格 | `src/ui/framework.js`；改文案后跑 `scripts/subset_fonts.py` |
+| 公告 / 提示 / 每日任务 / 签到 / 天气 / 节气 / 村誉 / 行商货单 / 基础配置 | **后台 `admin/admin.html`**（本地起 `node scripts/content_server.mjs` 后访问 `/admin/admin.html`）编辑 → 发布 `config/content.json`；字段定义见 `docs/内容平台架构.md`；后台左侧「预览与资源」还内嵌了 UI 组件库与场景 Demo |
+| 字体 / 色板 / 按钮风格 | `src/ui/framework.js`（像素模式路由到 ui-kit，`?ui=classic` 回退）；主题令牌与组件见 `ui-kit/`（`ui-kit/showcase.html` 实时调色）；主界面 HUD/标题见 `src/ui/hud_pixel.js`；改文案后跑 `scripts/subset_fonts.py` |
 | 背景音乐 | `src/ui/audio.js` → `TRACKS`（每首曲子是 8 分音符事件表） |
 | NPC 排期 / 落脚点 / 行商货单 | `data.js` → `NPC_DEFS`、`MERCHANT_STOCK`；排期函数在 `core/npcs.js`；坐标在 `ui/world.js` → `NPC_SPOTS` |
 | 黑市借贷 / 逾期惩罚 / 收购价 | `data.js` → `BLACK_MARKET`；逻辑在 `core/npcs.js` 的 `blackBorrow/blackRepay/processBlackLoanNight` |

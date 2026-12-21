@@ -25,12 +25,18 @@ jobs:
 
       - name: Syntax check (node --check)
         run: |
-          for f in src/core/*.js src/ui/*.js src/main.js; do
+          for f in src/core/*.js src/ui/*.js src/main.js ui-kit/src/*.js ui-kit/showcase.js ui-demo/*.js admin/*.js music-lab/*.js scripts/*.mjs; do
             node --check "$f"
           done
 
       - name: Core logic tests (smoke_v2)
         run: node scripts/smoke_v2.mjs
+
+      - name: Content platform tests
+        run: node scripts/test_content.mjs
+
+      - name: UI kit tests
+        run: node ui-kit/test.mjs
 
       - name: Balance simulation (sanity)
         run: node scripts/sim.mjs
