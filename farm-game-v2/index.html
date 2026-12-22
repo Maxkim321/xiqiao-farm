@@ -11,6 +11,14 @@
   <div id="stage">
     <canvas id="game" width="960" height="1708" aria-label="溪桥小农庄 v2 游戏画面"></canvas>
   </div>
+  <!-- 启动画面：字体/内容包/更新检查期间显示，游戏启动后移除 -->
+  <div id="boot" class="boot" role="status" aria-live="polite">
+    <div class="boot-box">
+      <div class="boot-title">溪桥小农庄</div>
+      <div class="boot-sub" id="boot-sub">正在载入…</div>
+      <div class="boot-bar"><div class="boot-fill"></div></div>
+    </div>
+  </div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

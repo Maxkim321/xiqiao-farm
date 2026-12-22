@@ -68,3 +68,262 @@ body {
   border-radius: 0;
   box-shadow: none;
 }
+
+/* ==========================================================================
+   启动画面（#boot）：字体/内容包/更新检查期间显示
+   ========================================================================== */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 22%, #2f5042 0%, #1b3128 58%, #0f1c17 100%);
+  transition: opacity 0.28s ease;
+}
+.boot.hide {
+  opacity: 0;
+  pointer-events: none;
+}
+.boot-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px;
+  text-align: center;
+}
+.boot-title {
+  font-family: "Fusion12", "WenKai", monospace;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  color: #fff4dc;
+  text-shadow: 0 3px 0 #5e3a1e, 0 0 18px rgba(0, 0, 0, 0.45);
+}
+.boot-sub {
+  font-size: 14px;
+  color: #e8d9bd;
+  opacity: 0.85;
+}
+.boot-bar {
+  width: 180px;
+  height: 6px;
+  background: #3a2a1c;
+  border: 2px solid #8a5a32;
+  overflow: hidden;
+}
+.boot-fill {
+  width: 40%;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #f5c542 0 10px, #ffe58a 10px 20px);
+  animation: boot-slide 1.1s linear infinite;
+}
+@keyframes boot-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+/* ==========================================================================
+   强制更新全屏遮罩（#update-overlay）：暖木像素风（与 ui-kit 默认主题一致）
+   ========================================================================== */
+.upd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(ellipse at 50% 24%, rgba(47, 80, 66, 0.92) 0%, rgba(19, 36, 30, 0.97) 62%, rgba(10, 19, 15, 0.99) 100%);
+  font-family: "Fusion12", "WenKai", "PingFang SC", "Microsoft YaHei", monospace;
+  color: #3b2614;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.upd-overlay.show {
+  display: flex;
+}
+.upd-frame {
+  width: min(420px, 100%);
+  padding: 6px;
+  background: #5e3a1e;
+  clip-path: polygon(0 10px, 4px 10px, 4px 6px, 8px 6px, 8px 4px, 12px 4px, 12px 0, calc(100% - 12px) 0, calc(100% - 12px) 4px, calc(100% - 8px) 4px, calc(100% - 8px) 6px, calc(100% - 4px) 6px, calc(100% - 4px) 10px, 100% 10px, 100% calc(100% - 10px), calc(100% - 4px) calc(100% - 10px), calc(100% - 4px) calc(100% - 6px), calc(100% - 8px) calc(100% - 6px), calc(100% - 8px) calc(100% - 4px), calc(100% - 12px) calc(100% - 4px), calc(100% - 12px) 100%, 12px 100%, 12px calc(100% - 4px), 8px calc(100% - 4px), 8px calc(100% - 6px), 4px calc(100% - 6px), 4px calc(100% - 10px), 0 calc(100% - 10px));
+  filter: drop-shadow(0 10px 0 rgba(0, 0, 0, 0.35));
+}
+.upd-paper {
+  padding: 20px 20px 18px;
+  background:
+    repeating-linear-gradient(0deg, rgba(210, 180, 130, 0.14) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, #fffbf0 0%, #fff4dc 55%, #f7e9cc 100%);
+  clip-path: polygon(0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
+  text-align: center;
+}
+.upd-top {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.upd-plaque {
+  display: inline-block;
+  padding: 5px 16px 4px;
+  background: linear-gradient(180deg, #d9a96a 0%, #c08a52 55%, #b37a44 100%);
+  color: #fff4dc;
+  font-size: 14px;
+  letter-spacing: 3px;
+  text-shadow: 0 1px 0 #5e3a1e;
+  box-shadow: inset 0 0 0 2px #8a5a32, inset 0 0 0 4px #d9a96a, 0 2px 0 #5e3a1e;
+}
+.upd-heading {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #3b2614;
+  text-shadow: 0 1px 0 #e2cba2;
+}
+.upd-versions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0 16px;
+  font-size: 16px;
+}
+.upd-ver {
+  padding: 3px 10px 2px;
+  border: 2px solid #8a5a32;
+  background: #f2e0be;
+  color: #5a3e26;
+}
+.upd-ver.upd-new {
+  background: #dde9c8;
+  border-color: #3f6b2e;
+  color: #243d1a;
+  font-weight: 700;
+}
+.upd-arrow {
+  font-size: 12px;
+  color: #8a6b48;
+}
+.upd-bar {
+  position: relative;
+  height: 22px;
+  padding: 4px;
+  background: #e0cba4;
+  border: 3px solid #5e3a1e;
+  box-shadow: inset 0 2px 0 #8a5a32, 0 0 0 2px #c08a52;
+}
+.upd-fill {
+  height: 100%;
+  width: 0%;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 6px, transparent 6px 12px),
+    linear-gradient(180deg, #ffe58a 0%, #f5c542 45%, #d99a2b 100%);
+  box-shadow: inset 0 -2px 0 #8f5e16;
+  transition: width 0.14s linear;
+}
+.upd-bar.indet .upd-fill {
+  width: 34% !important;
+  animation: upd-slide 1.1s linear infinite;
+}
+@keyframes upd-slide {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(320%); }
+}
+.upd-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 14px;
+  color: #5a3e26;
+}
+.upd-status {
+  text-align: left;
+}
+.upd-pct {
+  font-size: 18px;
+  font-weight: 700;
+  color: #3b2614;
+  min-width: 48px;
+  text-align: right;
+}
+.upd-bytes {
+  margin-top: 2px;
+  text-align: left;
+  font-size: 12px;
+  color: #8a6b48;
+  min-height: 16px;
+}
+.upd-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #8a6b48;
+}
+.upd-actions {
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.upd-actions.show {
+  display: flex;
+}
+.upd-btn {
+  display: inline-block;
+  padding: 8px 18px 7px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 0;
+  clip-path: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 6px), calc(100% - 4px) calc(100% - 6px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) calc(100% - 6px), calc(100% - 12px) calc(100% - 6px), calc(100% - 12px) calc(100% - 4px), 8px calc(100% - 4px), 8px calc(100% - 6px), 4px calc(100% - 6px), 4px calc(100% - 4px), 0 calc(100% - 4px));
+}
+.upd-btn-primary {
+  background: linear-gradient(180deg, #86bc5e 0%, #5e9440 55%, #4a7c32 100%);
+  color: #fff4dc;
+  text-shadow: 0 1px 0 #2c4d20;
+  box-shadow: inset 0 -3px 0 #2c4d20, 0 3px 0 #243d1a;
+}
+.upd-btn-primary:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 -1px 0 #2c4d20, 0 1px 0 #243d1a;
+}
+.upd-btn-ghost {
+  background: transparent;
+  color: #8a6b48;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  box-shadow: none;
+  padding-left: 8px;
+  padding-right: 8px;
+  clip-path: none;
+}
+.upd-overlay.error .upd-status {
+  color: #c94f3a;
+  font-weight: 700;
+}
+.upd-overlay.error .upd-bar {
+  border-color: #8e2f22;
+  box-shadow: inset 0 2px 0 #b85a4a, 0 0 0 2px #c94f3a;
+}
+.upd-overlay.done .upd-status {
+  color: #3f6b2e;
+  font-weight: 700;
+}
+.upd-overlay.warn .upd-heading {
+  color: #b85a24;
+}
+.upd-overlay.warn .upd-note {
+  color: #5a3e26;
+}
+
+@media (max-width: 380px) {
+  .upd-heading { font-size: 20px; }
+  .upd-paper { padding: 16px 14px 14px; }
+}

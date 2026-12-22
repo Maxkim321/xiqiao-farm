@@ -87,8 +87,7 @@ export class App extends Framework {
     window.__farmAudioPause = () => this.sfx.suspend();
     window.__farmAudioResume = () => this.sfx.resume();
     this.onResize = () => { if (this.state?.player) this.centerCamera(true); };
-    // 热更新可见提示：启动后异步查新版，只提示一次，不阻塞游玩
-    setTimeout(() => this.checkUpdateToast(), 1800);
+    // v2.11：更新检查已前移到启动前（main.js → performUpdate，有新版强制更新并显示进度条），这里不再做后台提示
   }
 
   // ------------------------------ 状态与存档 ---------------------------------
@@ -101,32 +100,6 @@ export class App extends Framework {
     saveGame(this.state);
     this.saved = this.state;
     updateSnapshot(this.state);
-  }
-
-  /** 查线上 version.json，有新版时 toast 提示（同版本只提示一次，失败静默） */
-  async checkUpdateToast() {
-    try {
-      const url = location.hostname === 'appassets.androidplatform.net'
-        ? 'https://maxkim321.github.io/xiqiao-farm/version.json'
-        : 'version.json';
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      const remote = String(data?.version || '').trim();
-      if (!remote || remote === GAME.version) return;
-      const cmp = (a, b) => {
-        const pa = a.split('.').map(Number); const pb = b.split('.').map(Number);
-        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-          if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
-        }
-        return 0;
-      };
-      if (cmp(remote, GAME.version) <= 0) return;
-      const key = 'xiqiao_update_toast_' + remote;
-      if (localStorage.getItem(key)) return;
-      localStorage.setItem(key, '1');
-      this.toast(`发现新版 v${remote}，正在后台下载，重启游戏后生效`, { kind: 'gold', duration: 4.5 });
-    } catch { /* 离线或无更新文件：静默 */ }
   }
 
   toastMsg(msg, kind = 'info') {

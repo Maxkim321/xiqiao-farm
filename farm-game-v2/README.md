@@ -1,8 +1,8 @@
-# 溪桥小农庄 v2.9 · 2.5D 可操控村庄（可玩原型）
+# 溪桥小农庄 v2.11 · 2.5D 可操控村庄（可玩原型）
 
 > 🎮 **在线试玩（GitHub Pages）**：https://maxkim321.github.io/xiqiao-farm/
 
-> v2 线的最新原型：**可走路/开车的 3/4 斜俯视溪桥村（v2.4 过木桥可真正出村到「村外野集」）+ 稻鱼共生/轮作/节气 + 长期经营（6→20 块地、农机店、车辆、庄园评级）+ 伪 3D 公路送货 + 村庄来客/村外野集黑市/讨债人/黑市军火与村口枪战 + 后山双模式 + 2.5D 岸钓（v2.6 不限次数 / 多段假口）+ 河边地笼与黑市电鱼（v2.6；v2.7 电鱼重做为亲手操作的「下河电鱼」小游戏）+ 游戏公告（v2.6）+ 三款棋牌 + 真实 BGM（ACE-Step 本地生成 4 首循环曲；缺失回退程序化合成）+ 溪桥乐坊音色试听台 + 内容平台（v2.8）+ 手机操作设置（跟手摇杆 / 按键大小 / 镜像布局）**。
+> v2 线的最新原型：**可走路/开车的 3/4 斜俯视溪桥村（v2.4 过木桥可真正出村到「村外野集」）+ 稻鱼共生/轮作/节气 + 长期经营（6→20 块地、农机店、车辆、庄园评级）+ 伪 3D 公路送货 + 村庄来客/村外野集黑市/讨债人/黑市军火与村口枪战 + 后山双模式 + 2.5D 岸钓（v2.6 不限次数 / 多段假口）+ 河边地笼与黑市电鱼（v2.6；v2.7 电鱼重做为亲手操作的「下河电鱼」小游戏）+ 游戏公告（v2.6）+ 三款棋牌 + 真实 BGM（ACE-Step 本地生成 4 首循环曲；缺失回退程序化合成）+ 溪桥乐坊音色试听台 + 内容平台（v2.8）+ 手机操作设置（跟手摇杆 / 按键大小 / 镜像布局）+ 启动强制更新与进度条（v2.11）+ Android 壳工程（v2.11）**。
 > 纯原生 Canvas 2D + 原生 ES Modules，**零依赖、零构建**，浏览器直接玩。
 > ⚠️ 押注玩法仅使用游戏内金币、不涉及真实货币、不可提现；**仅内部试玩**，上架前必须按 `../docs/v2重设计方案.md` 与 `../docs/悠闲农场小游戏_调研与设计文档.md` 做合规改造。
 > 项目总览与展示截图见仓库根目录 [README](../README.md)。
@@ -25,10 +25,12 @@ python -m http.server 5174
 ### 测试与数值模拟
 
 ```bash
-node scripts/smoke_v2.mjs     # v2.9 核心逻辑测试（394 项断言，固定种子，完全可复现）
-node scripts/test_content.mjs # v2.8 内容平台测试（61 项断言：schema / 热应用 / 降级 / 发布适配器 / 参考后端）
+node scripts/smoke_v2.mjs     # 核心逻辑测试（394 项断言，固定种子，完全可复现）
+node scripts/test_content.mjs # 内容平台测试（81 项断言：schema / 热应用 / 降级 / 发布适配器 / 参考后端）
 node ui-kit/test.mjs          # ui-kit 像素组件库测试（3421 项断言）
+node scripts/test_updater.mjs # v2.11 强制更新/热更新测试（69 项断言：版本比较/流式下载/校验/分块安装/各分支）
 node scripts/sim.mjs          # 自动玩 300 局“只种田不押注”的 21 天承包挑战
+node ../android/build_apk.mjs # v2.11 打 Android APK（无 Gradle，产物 android/dist + download/xiqiao-farm.apk）
 ```
 
 ### 像素 UI 皮肤（v2.10）
@@ -37,6 +39,14 @@ node scripts/sim.mjs          # 自动玩 300 局“只种田不押注”的 21 
 - 主界面 HUD / 标题页 / 焦点气泡 / 摇杆互动键在 `src/ui/hud_pixel.js`，与 `ui-demo/` 同一套语言；`?ui=classic` 回退旧皮肤对比。
 - 验收钩子：`index.html?debug=scene&scene=<面板>`（`farm / orders / barn / shop / settings / codex / seed / pond / bank / nets / delivery / workshop / house / guide / changelog / dayEnd / casino / fishing / merchant / blackmarket / hill / electro / drive ...`）直接打开任意面板且不写存档。
 - 换肤 / 调色：`ui-kit/src/tokens.js` 或后台内嵌的 UI 组件库页面。
+
+### 启动强制更新（v2.11）
+
+- 启动顺序：`#boot` 启动画面 → `src/core/updater.js → performUpdate()` 查 `version.json` → 有新版显示全屏进度条遮罩（`src/ui/update_overlay.js`）→ 下载 `bundle-<ver>.zip`（流式进度）→ `crypto.subtle` 校验 sha256 → 调原生桥 `window.XiqiaoUpdater`（`beginBundle/appendBundle/finishBundle/restart`）安装并重启。
+- 更新完成前不进入旧版本；下载/校验/安装失败显示原因 +「重试」；检查失败/超时/离线直接进游戏；APK 无原生桥（老安装包）提示下载新版安装包（`download/xiqiao-farm.apk`）。
+- 纯 Web 检测到新版（旧缓存）→ 自动 `?v=<version>` 刷新一次；本地 `localhost/127.0.0.1` 默认跳过检查。
+- 调试参数：`?update=demo`（进度条演示）、`?update=on`（本地也检查）、`?manifest=<url>`、`?ver=<version>`（模拟旧版本）。
+- 壳工程与协议见 `../android/README.md`；APK 构建 `node android/build_apk.mjs`（产物同时复制到 `download/xiqiao-farm.apk`，Pages 上手机可直接下载）。
 
 ### 内容管理后台（v2.8）
 

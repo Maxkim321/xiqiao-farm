@@ -6,7 +6,7 @@
 export const GAME = {
   title: '溪桥小农庄',
   subtitle: '慢生活农场物语',
-  version: '2.10.0',
+  version: '2.11.0',
   saveKey: 'xiqiao_farm_save_v1',
   startCoins: 100,
   maxPlots: 20,
@@ -682,6 +682,17 @@ export const ELECTRO = {
 
 // ------------------------------ 游戏公告 / 版本更新记录 ------------------------
 export let CHANGELOG = [
+  {
+    version: '2.11.0', date: '2026-12-22', title: '强制更新 + 进度条 · Android 壳工程 · 启动画面',
+    items: [
+      '启动时检查线上 version.json：发现新版后全屏进度条下载更新包 → 校验 sha256 → 安装 → 自动重启，更新完成前不进入旧版本（强制更新）。',
+      '纯网页端若检测到新版（旧缓存），自动带 ?v=版本 刷新一次，避免反复刷新。',
+      '下载失败 / 校验失败时显示错误与「重试」按钮；离线或检查超时时直接进入游戏，不阻塞游玩。',
+      '新增 Android 壳工程（android/，无 Gradle 一键打包）：本地 https 虚拟域托管网页资源，注入原生热更新桥（分块接收 → 校验 → 解压 → 切版本 → 重载）。',
+      '启动画面（暖木像素风）覆盖字体/内容包/更新检查阶段；更新遮罩支持演示模式（?update=demo）。',
+      '新增更新模块单元测试 scripts/test_updater.mjs（69 条断言）。',
+    ],
+  },
   {
     version: '2.10.0', date: '2026-12-21', title: '像素 UI 全面接入 · 新主界面 · 面板/弹窗统一皮肤',
     items: [

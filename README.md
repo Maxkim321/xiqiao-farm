@@ -502,7 +502,8 @@ python scripts/subset_fonts.py
 | **v2.4** | `farm-game-v2/` | 世界南扩 44×48：出村口过木桥真正出村到「村外野集」，黑市/摊位/文案迁到村外，河水不可涉水；后山实操手感重做（朝摇杆方向翻滚/无方向自动远离敌人、无敌帧 + 残影 + 冷却环 +「闪开！」、按下即触发 + 输入缓冲 + 按住连挥 + 辅助瞄准、前摇/击退调校） |
 | **v2.5** | `farm-game-v2/` | 修复鱼塘交互点缺失（钓鱼可正常触发，木栈道「点 鱼塘」）；去掉手机端「按 A」提示，统一「点」气泡 / 互动键；王者荣耀式跟随手指动态摇杆（移动区任意位置按下 360° 拖动）+ 设置：跟随手指 / 固定摇杆、按键大小（小 / 标准 / 大）、左右镜像布局（村庄 + 后山实操通用） |
 | **v2.6** | `farm-game-v2/` | 钓鱼取消每日次数限制；2.5D 岸钓场景 + 1–3 次假口轻点/假晃 + 真口猛沉水花感叹号；河边 3 处地笼（空笼/蚯蚓/玉米/虾米，次日收网）；黑市违禁电鱼机 + 电瓶（v2.7 重做为实操小游戏）；公告栏「游戏公告」+ 版本历史 + 旧档更新自动提示 |
-| **v2.10（当前）** | `farm-game-v2/` | 正式版全面接入 `ui-kit` 像素风皮肤：`framework.js` 的 `panel/button/pill/progressBar/roundButton/sheet/dialog/Toast` 在像素模式下路由到 ui-kit（`?ui=classic` 可回退旧皮肤）；`hud_pixel.js` 重做标题页 / 主界面 HUD（等级圆章+日期节气天气+经验条 / 金币木牌+方形设置钮 / 纸签 / 4 个木牌快捷图标+订单角标 / 提示签）/ 焦点气泡 / 像素摇杆与互动键；农田总览、公告栏、仓库、农机店、设置、图鉴、银行、播种、鱼塘等面板细节对齐新皮肤；`main.js` 新增 `?debug=scene&scene=<面板>` 验收钩子；版本号 2.10.0 + 游戏公告 v2.10.0 |
+| **v2.11（当前）** | `farm-game-v2/` + `android/` | **启动强制更新 + 进度条**：`src/core/updater.js` 启动检查 `version.json`，APK 内有新版即全屏进度条下载 `bundle-<ver>.zip` → 校验 sha256 → 调用原生桥分块写入/解压/切换版本 → 自动重启，失败可重试，离线/超时直接进游戏；纯 Web 旧缓存自动带 `?v=` 刷新一次。**Android 壳工程 `android/`**（无 Gradle 一键打包 `node android/build_apk.mjs`）：本地 `https://appassets.androidplatform.net/assets/` 虚拟源托管资源（安全上下文可用 `crypto.subtle`）、`UpdaterBridge` 热更新桥、沉浸式全屏、切后台停音乐、外链（新版 APK 下载）交系统浏览器；`index.html` 启动画面 + `style.css` 像素风更新遮罩；`app.js` 移除旧「后台下载」toast；新增 `scripts/test_updater.mjs`（69 断言）；`?update=demo` 可看进度条演示；版本号 2.11.0 + 游戏公告 v2.11.0 |
+| **v2.10** | `farm-game-v2/` | 正式版全面接入 `ui-kit` 像素风皮肤：`framework.js` 的 `panel/button/pill/progressBar/roundButton/sheet/dialog/Toast` 在像素模式下路由到 ui-kit（`?ui=classic` 可回退旧皮肤）；`hud_pixel.js` 重做标题页 / 主界面 HUD（等级圆章+日期节气天气+经验条 / 金币木牌+方形设置钮 / 纸签 / 4 个木牌快捷图标+订单角标 / 提示签）/ 焦点气泡 / 像素摇杆与互动键；农田总览、公告栏、仓库、农机店、设置、图鉴、银行、播种、鱼塘等面板细节对齐新皮肤；`main.js` 新增 `?debug=scene&scene=<面板>` 验收钩子；版本号 2.10.0 + 游戏公告 v2.10.0 |
 | **v2.8** | `farm-game-v2/` | 工程架构升级：**内容平台**（`config/content.json` 内容包 + `core/content.js` 校验/加载/降级 + `data.js` live binding 热应用 + `admin/` 内容管理后台 + 三种发布适配器 static/server/GitHub + `scripts/content_server.mjs` 零依赖参考后端 + 公告栏置顶公告）；**像素 UI 组件库 `ui-kit/`**（设计令牌/换肤、面板/按钮/木牌/标签/进度条/开关/抽屉/对话框/Toast、20+ 像素图标、showcase 主题控制台、Node 测试 3421 断言）；`ui-demo/` 新像素主界面场景 Demo；CI 增加内容平台与 ui-kit 测试 |
 | **v2.7** | `farm-game-v2/` | 电鱼重做为亲手操作的「下河电鱼」小游戏：左右走位、按住通电、松手泄放触电负荷（电场随负荷变大，满 100 触电落水）；鱼在电场里电够时间才入篓；7/13/19 秒急流预警须退回安全石，否则被河水冲走；限时 22 秒可随时收手，正常上岸渔获入仓 / 翻车掉 30% 金币 + 村誉 −3 + 剩余电瓶；`ui/electro.js` + `beginElectro/finishElectro` |
 
@@ -511,7 +512,8 @@ python scripts/subset_fonts.py
 - [docs/悠闲农场小游戏_调研与设计文档.md](docs/悠闲农场小游戏_调研与设计文档.md)：可行性、微信小游戏发布流程与合规、UI/数值/玩法、盈利方式、外部押注游戏研究、v1 实施记录。
 - [docs/v2重设计方案.md](docs/v2重设计方案.md)：v1 诊断、TapTap 2.5D 操控游戏调研、2.5D 方案对比、钓鱼与棋牌重设计、字体/UI 规格、v2.0 / v2.1 / v2.2 / v2.3 / v2.4 / v2.5 / v2.6 / v2.7 实施记录。
 - [docs/内容平台架构.md](docs/内容平台架构.md)：v2.8 内容平台（内容包 schema、后台管理台、发布适配器、参考后端、部署路径与扩展方式）。
-- [farm-game-v2/README.md](farm-game-v2/README.md)：v2.7 的详细玩法、调参入口与开发笔记。
+- [android/README.md](android/README.md)：v2.11 Android 壳工程（无 Gradle 构建、本地 https 虚拟源、`UpdaterBridge` 热更新协议、调试 extra）。
+- [farm-game-v2/README.md](farm-game-v2/README.md)：v2.11 的详细玩法、调参入口、热更新与开发笔记。
 - [docs/screenshots/](docs/screenshots/)：README 所用的全部实测截图。
 
 ---

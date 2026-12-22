@@ -31,3 +31,7 @@ debug.log
 
 # ui-demo 本地截图输出
 farm-game-v2/ui-demo/shots/
+
+# Android 壳工程构建产物（APK 副本在 farm-game-v2/download/ 随 Pages 发布）
+android/build/
+android/dist/

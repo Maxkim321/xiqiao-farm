@@ -1,6 +1,6 @@
 {
   "name": "xiqiao-farm-v2",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -10,6 +10,7 @@
     "test": "node scripts/smoke_v2.mjs",
     "test:content": "node scripts/test_content.mjs",
     "test:kit": "node ui-kit/test.mjs",
+    "test:update": "node scripts/test_updater.mjs",
     "sim": "node scripts/sim.mjs",
     "content:export": "node scripts/export_content.mjs",
     "content:server": "node scripts/content_server.mjs",
